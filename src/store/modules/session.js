@@ -12,17 +12,11 @@ const handleVote = (state, [index, vote]) => {
     vote === undefined ? Math.abs(state.votes[index] - 1) : vote;
 };
 
-const idleDiscordRecall = () => ({
-  available: false,
-  pending: false,
-  message: "",
-});
-
 const state = () => ({
   sessionId: "",
   isSpectator: false,
   isReconnecting: false,
-  discordRecall: idleDiscordRecall(),
+  discordLink: null,
   playerCount: 0,
   ping: 0,
   playerId: "",
@@ -56,12 +50,7 @@ const mutations = {
   setPlayerSecret: set("playerSecret"),
   setSpectator: set("isSpectator"),
   setReconnecting: set("isReconnecting"),
-  setDiscordRecall(state, update) {
-    Object.assign(state.discordRecall, update);
-  },
-  resetDiscordRecall(state) {
-    state.discordRecall = idleDiscordRecall();
-  },
+  setDiscordLink: set("discordLink"),
   setPlayerCount: set("playerCount"),
   setPing: set("ping"),
   setVotingSpeed: set("votingSpeed"),

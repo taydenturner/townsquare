@@ -25,12 +25,13 @@ If you want to learn more about how to use the app as a player, [JayBotC](https:
 - Full homebrew support for hosting and playing games with your own sets of characters
 - Many other customization options!
 
-### Discord voice recall
+### Discord game linking and recall
 
-The Storyteller can bring players from configured Discord breakout rooms back
-to Town Square with one button in a locally hosted game. See the
-[Discord bot setup guide](server/discord/README.md) for the walkthrough, or
-[run Townsquare locally](server/README.md#run-locally) to play without the bot.
+The Storyteller can link a locally hosted game to a Discord voice channel
+and recall players from configured breakout rooms with one click.
+[Discord bot setup guide](server/discord/README.md)
+
+To play locally, see the [local setup guide](server/README.md#run-locally).
 
 ### Custom Script Support
 

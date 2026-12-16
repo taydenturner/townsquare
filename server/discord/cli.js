@@ -1,4 +1,5 @@
-const { runRecall, redactDiscordError } = require("./client");
+const { runRecall } = require("./client");
+const { redactDiscordError } = require("./controls");
 
 async function main() {
   const [, , mode, ...extra] = process.argv;

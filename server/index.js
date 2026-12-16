@@ -1,13 +1,16 @@
 const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
+const path = require("path");
 const { URL } = require("url");
 const WebSocket = require("ws");
 const client = require("prom-client");
 const {
   isDiscordControl,
-  loadLocalRecallControls,
+  loadLocalDiscordConfig,
+  redactDiscordError,
 } = require("./discord/controls");
+const { createGameLinks } = require("./discord/game-links");
 
 // Create a Registry which registers the metrics
 const register = new client.Registry();
@@ -20,7 +23,23 @@ const PING_INTERVAL = 30000; // 30 seconds
 
 const development =
   process.env.NODE_ENV === "development" || process.argv.includes("--local");
-const discordRecall = development ? loadLocalRecallControls() : undefined;
+const discordToken = development ? loadLocalDiscordConfig() : undefined;
+let gameLinks;
+let linkBot;
+if (discordToken) {
+  try {
+    gameLinks = createGameLinks({
+      storageFile: path.join(__dirname, "discord", ".games.local.json"),
+    });
+    const { startLinkBot } = require("./discord/link-bot");
+    linkBot = startLinkBot(discordToken, gameLinks);
+  } catch (error) {
+    const message =
+      "Could not start Discord game linking. Check the session server logs.";
+    console.warn(`${message} ${redactDiscordError(error)}`);
+    gameLinks?.setBotStatus({ message });
+  }
+}
 
 const server = development
   ? null
@@ -43,7 +62,6 @@ if (development) {
   wss.once("listening", () => {
     const { port } = wss.address();
     console.log(`Local session server listening on ws://localhost:${port}`);
-    console.log(`Discord recall ${discordRecall ? "enabled" : "disabled"}.`);
   });
 }
 
@@ -149,12 +167,16 @@ wss.on("connection", function connection(ws, req) {
     metrics.connection_terminated_host.inc();
     return;
   }
-  // Validate the player ID to confirm it's not an impersonation.
-  if (ws.playerId && ws.playerId.indexOf("__s_") === 0) {
+  // Validate the player ID, including the local Storyteller's browser identity.
+  const claimedId =
+    gameLinks && ws.playerId === "host"
+      ? url.searchParams.get("playerId")
+      : ws.playerId;
+  if (claimedId?.startsWith("__s_")) {
     let correctPlayerId;
-    let rawSecret = url.searchParams.get("secret");
+    const rawSecret = url.searchParams.get("secret");
     if (rawSecret) {
-      let playerSecret = new Uint8Array(Buffer.from(rawSecret, "base64url"));
+      const playerSecret = Buffer.from(rawSecret, "base64url");
       const digestInput = new Uint8Array([
         155,
         113,
@@ -178,7 +200,7 @@ wss.on("connection", function connection(ws, req) {
         "__s_" +
         crypto.createHash("sha256").update(digestInput).digest("base64url");
     }
-    if (ws.playerId !== correctPlayerId) {
+    if (claimedId !== correctPlayerId) {
       console.log(
         ws.channel,
         ws.playerId,
@@ -189,6 +211,14 @@ wss.on("connection", function connection(ws, req) {
       metrics.connection_terminated_player_validate.inc();
       return;
     }
+    if (ws.playerId === "host") ws.hostId = correctPlayerId;
+  }
+  if (gameLinks && !gameLinks.announce(ws, req.headers.origin)) {
+    ws.close(
+      1000,
+      "Resume this game from the Storyteller browser that started it.",
+    );
+    return;
   }
   ws.isAlive = true;
   ws.pingStart = new Date().getTime();
@@ -198,7 +228,6 @@ wss.on("connection", function connection(ws, req) {
     channels[ws.channel] = [];
   }
   channels[ws.channel].push(ws);
-  if (discordRecall) discordRecall.announce(ws, req.headers.origin);
   // start ping pong
   ws.ping(noop);
   ws.on("pong", heartbeat);
@@ -226,8 +255,16 @@ wss.on("connection", function connection(ws, req) {
     const [command, payload] = message;
     const messageType = command.toLowerCase();
     if (isDiscordControl(command)) {
-      if (discordRecall && messageType === "discord:recall") {
-        void discordRecall.recall(ws, req.headers.origin, payload);
+      switch (messageType) {
+        case "discord:recall":
+          if (linkBot) void gameLinks.recall(ws, linkBot.recall);
+          break;
+        case "discord:renew-link-code":
+          gameLinks?.renew(ws);
+          break;
+        case "discord:end-game":
+          if (gameLinks?.end(ws)) ws.close(1000);
+          break;
       }
       return;
     }
@@ -332,6 +369,7 @@ const interval = setInterval(function ping() {
 // handle server shutdown
 wss.on("close", function close() {
   clearInterval(interval);
+  void linkBot?.stop();
 });
 
 // prod mode with stats API

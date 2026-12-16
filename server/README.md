@@ -27,7 +27,7 @@ connects to `ws://localhost:8001` automatically. Use **H** to host and **J** in
 a private browser window to join with the same session code. In PowerShell,
 use `npm.cmd` in place of `npm` if script execution is blocked.
 
-To add **Recall to Town Square** to the Storyteller menu, follow the
+To link a hosted game to a Discord server or use **Recall to Town Square**, follow the
 [Discord bot setup guide](discord/README.md).
 
 ## Deploy the session server

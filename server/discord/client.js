@@ -10,16 +10,16 @@ function readId(value, variable) {
   return id;
 }
 
-function redactDiscordError(error) {
-  let message = error instanceof Error ? error.message : String(error);
-  for (const secret of [
-    process.env.DISCORD_BOT_TOKEN,
-    process.env.DISCORD_RECALL_KEY,
-  ]) {
-    if (secret?.trim())
-      message = message.replaceAll(secret.trim(), "[redacted]");
+function readRecallSourceIds() {
+  const configured = process.env.DISCORD_SOURCE_CHANNEL_IDS?.trim();
+  if (!configured) {
+    throw new Error(
+      "Set DISCORD_SOURCE_CHANNEL_IDS to your breakout voice channel IDs.",
+    );
   }
-  return message;
+  return configured
+    .split(",")
+    .map((id) => readId(id, "DISCORD_SOURCE_CHANNEL_IDS"));
 }
 
 async function runRecall({ dryRun = false } = {}) {
@@ -31,9 +31,7 @@ async function runRecall({ dryRun = false } = {}) {
     process.env.DISCORD_TOWN_SQUARE_CHANNEL_ID,
     "DISCORD_TOWN_SQUARE_CHANNEL_ID",
   );
-  const sourceIds = (process.env.DISCORD_SOURCE_CHANNEL_IDS ?? "")
-    .split(",")
-    .map((id) => readId(id, "DISCORD_SOURCE_CHANNEL_IDS"));
+  const sourceIds = readRecallSourceIds();
 
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
@@ -41,7 +39,9 @@ async function runRecall({ dryRun = false } = {}) {
 
   try {
     await Promise.all([
-      once(client, Events.ClientReady, { signal: AbortSignal.timeout(30_000) }),
+      once(client, Events.ClientReady, {
+        signal: AbortSignal.timeout(30 * 1000),
+      }),
       client.login(token),
     ]);
     const guild = client.guilds.cache.get(guildId);
@@ -56,4 +56,4 @@ async function runRecall({ dryRun = false } = {}) {
   }
 }
 
-module.exports = { runRecall, redactDiscordError };
+module.exports = { readRecallSourceIds, runRecall };

@@ -6,3 +6,5 @@ tmp
 .DS_Store
 src/assets/icons
 /server/discord/.env.discord.local
+/server/discord/.games.local.json
+/server/discord/.games.local.json.tmp

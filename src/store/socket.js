@@ -1,7 +1,15 @@
 let liveSession;
 
-export function requestDiscordRecall(accessKey) {
-  return liveSession?.recallDiscord(accessKey);
+export function requestDiscordRecall() {
+  liveSession?._send("discord:recall");
+}
+
+export function renewDiscordLinkCode() {
+  liveSession?._send("discord:renew-link-code");
+}
+
+export function endDiscordGame() {
+  return liveSession?.endDiscordGame();
 }
 
 class LiveSession {
@@ -33,21 +41,31 @@ class LiveSession {
    */
   _open(channel) {
     this.disconnect();
-    this._socket = new WebSocket(
-      this._wss +
-        channel +
+    const { playerId, playerSecret } = this._store.state.session;
+    const url = new URL(
+      channel +
         "/" +
-        (this._isSpectator
-          ? encodeURIComponent(this._store.state.session.playerId) +
-            "?secret=" +
-            encodeURIComponent(this._store.state.session.playerSecret)
-          : "host"),
+        (this._isSpectator ? encodeURIComponent(playerId) : "host"),
+      this._wss,
     );
-    this._socket.addEventListener("message", this._handleMessage.bind(this));
-    this._socket.onopen = this._onOpen.bind(this);
-    this._socket.onclose = (err) => {
+    if (this._isSpectator || process.env.NODE_ENV === "development") {
+      url.searchParams.set("secret", playerSecret);
+    }
+    if (!this._isSpectator && process.env.NODE_ENV === "development") {
+      url.searchParams.set("playerId", playerId);
+    }
+    const socket = new WebSocket(url);
+    this._socket = socket;
+    socket.onmessage = (event) => {
+      if (this._socket === socket) this._handleMessage(event);
+    };
+    socket.onopen = () => {
+      if (this._socket === socket) this._onOpen();
+    };
+    socket.onclose = (err) => {
+      if (this._socket && this._socket !== socket) return;
       this._socket = null;
-      this._store.commit("session/resetDiscordRecall");
+      this._store.commit("session/setDiscordLink", null);
       clearInterval(this._pingTimer);
       this._pingTimer = null;
       if (err.code !== 1000) {
@@ -76,21 +94,16 @@ class LiveSession {
     }
   }
 
-  recallDiscord(accessKey) {
-    const { available, pending } = this._store.state.session.discordRecall;
-    if (
-      !available ||
-      pending ||
-      this._isSpectator ||
-      this._socket?.readyState !== WebSocket.OPEN
-    ) {
+  endDiscordGame() {
+    if (this._isSpectator || process.env.NODE_ENV !== "development")
       return false;
+    if (this._socket?.readyState !== WebSocket.OPEN) {
+      alert("Wait for the session server to reconnect before ending the game.");
+      return true;
     }
-    this._store.commit("session/setDiscordRecall", {
-      pending: true,
-      message: "",
-    });
-    this._send("discord:recall", accessKey);
+    const link = this._store.state.session.discordLink;
+    if (!link?.code && !link?.guildName) return false;
+    this._send("discord:end-game");
     return true;
   }
 
@@ -156,24 +169,9 @@ class LiveSession {
       console.log("unsupported socket message", data);
     }
     switch (command) {
-      case "discord:available":
-        if (
-          process.env.NODE_ENV === "development" &&
-          !this._isSpectator &&
-          params === true
-        ) {
-          this._store.commit("session/setDiscordRecall", { available: true });
-        }
-        break;
-      case "discord:result":
-        if (
-          this._store.state.session.discordRecall.pending &&
-          typeof params === "string"
-        ) {
-          this._store.commit("session/setDiscordRecall", {
-            pending: false,
-            message: params,
-          });
+      case "discord:link-state":
+        if (process.env.NODE_ENV === "development" && !this._isSpectator) {
+          this._store.commit("session/setDiscordLink", params);
         }
         break;
       case "getGamestate":
@@ -291,7 +289,10 @@ class LiveSession {
         .replace(/=+$/, "");
     }
     let playerId = this._store.state.session.playerId;
-    if (!playerId || playerId.indexOf("__s_") !== 0) {
+    if (
+      !playerId?.startsWith("__s_") ||
+      !this._store.state.session.playerSecret
+    ) {
       const playerSecret = crypto.getRandomValues(new Uint8Array(32));
       const digestInput = new Uint8Array([
         155,
@@ -347,7 +348,7 @@ class LiveSession {
    */
   disconnect() {
     this._pings = {};
-    this._store.commit("session/resetDiscordRecall");
+    this._store.commit("session/setDiscordLink", null);
     this._store.commit("session/setPlayerCount", 0);
     this._store.commit("session/setPing", 0);
     this._store.commit("session/setReconnecting", false);

@@ -143,34 +143,67 @@
               Copy Player Link
               <em><font-awesome-icon icon="copy" /></em>
             </li>
-            <template v-if="!session.isSpectator && discordRecall.available">
-              <li @click="toggleRecallForm">
-                {{
-                  discordRecall.pending
-                    ? "Recalling players…"
-                    : "Recall to Town Square"
-                }}
+            <template v-if="!session.isSpectator && session.discordLink">
+              <li
+                v-if="
+                  session.discordLink.inviteUrl &&
+                  !session.discordLink.guildName
+                "
+              >
+                <a
+                  :href="session.discordLink.inviteUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Add Bot to Discord
+                </a>
                 <em><font-awesome-icon :icon="['fab', 'discord']" /></em>
               </li>
-              <li v-if="showRecallForm">
-                <form
-                  class="discord-recall-form"
-                  @submit.prevent="submitDiscordRecall"
-                  @keyup.stop
-                >
-                  <input
-                    name="recallKey"
-                    type="password"
-                    aria-label="Discord recall access key"
-                    placeholder="Discord recall access key"
-                    autocomplete="off"
-                    required
-                  />
-                  <button type="submit">Recall</button>
-                </form>
+              <li v-if="session.discordLink.message" role="status">
+                <small>{{ session.discordLink.message }}</small>
               </li>
-              <li v-if="discordRecall.message" role="status">
-                <small>{{ discordRecall.message }}</small>
+              <li v-if="session.discordLink.guildName" role="status">
+                <small>
+                  Discord linked to {{ session.discordLink.guildName }} · #{{
+                    session.discordLink.townSquareName
+                  }}
+                </small>
+              </li>
+              <li
+                v-else-if="session.discordLink.code"
+                class="discord-link-code"
+              >
+                <small>
+                  Join your Town Square voice channel in Discord. Run
+                  <code>/townsquare link</code> and enter this private code.
+                </small>
+                <code>{{ session.discordLink.code }}</code>
+                <div>
+                  <button type="button" @click="copyDiscordLinkCode">
+                    Copy code
+                  </button>
+                  <button type="button" @click="renewDiscordLinkCode">
+                    New code
+                  </button>
+                </div>
+              </li>
+              <li v-if="session.discordLink.guildName">
+                <button
+                  class="discord-recall-button"
+                  type="button"
+                  :disabled="session.discordLink.recalling"
+                  @click="requestDiscordRecall"
+                >
+                  {{
+                    session.discordLink.recalling
+                      ? "Recalling players…"
+                      : "Recall to Town Square"
+                  }}
+                  <em><font-awesome-icon :icon="['fab', 'discord']" /></em>
+                </button>
+              </li>
+              <li v-if="session.discordLink.recallResult" role="status">
+                <small>{{ session.discordLink.recallResult }}</small>
               </li>
             </template>
             <li
@@ -207,7 +240,7 @@
               /></em>
             </li>
             <li @click="leaveSession">
-              Leave Session
+              {{ session.isSpectator ? "Leave Session" : "End Game" }}
               <em>{{ session.sessionId }}</em>
             </li>
           </template>
@@ -326,13 +359,14 @@
 
 <script>
 import { mapMutations, mapState } from "vuex";
-import { requestDiscordRecall } from "../store/socket";
+import {
+  endDiscordGame,
+  renewDiscordLinkCode,
+  requestDiscordRecall,
+} from "../store/socket";
 
 export default {
   computed: {
-    discordRecall() {
-      return this.session.discordRecall;
-    },
     showSendCharacters: function () {
       return (
         this.npcs.some((npc) => npc.id === "gardener") &&
@@ -345,25 +379,13 @@ export default {
   data() {
     return {
       tab: "grimoire",
-      showRecallForm: false,
     };
   },
-  watch: {
-    "discordRecall.available"(available) {
-      if (!available) {
-        this.showRecallForm = false;
-      }
-    },
-  },
   methods: {
-    toggleRecallForm() {
-      if (this.discordRecall.pending) return;
-      this.showRecallForm = !this.showRecallForm;
-    },
-    submitDiscordRecall({ currentTarget: form }) {
-      const key = form.elements.namedItem("recallKey").value.trim();
-      form.reset();
-      if (requestDiscordRecall(key)) this.showRecallForm = false;
+    renewDiscordLinkCode,
+    requestDiscordRecall,
+    copyDiscordLinkCode() {
+      navigator.clipboard.writeText(this.session.discordLink.code);
     },
     setBackground() {
       const background = prompt("Enter custom background URL");
@@ -426,10 +448,16 @@ export default {
       }
     },
     leaveSession() {
-      if (confirm("Are you sure you want to leave the active live game?")) {
-        this.$store.commit("session/setSpectator", false);
-        this.$store.commit("session/setSessionId", "");
-      }
+      const isHost = !this.session.isSpectator;
+      if (
+        !confirm(
+          isHost ? "End the active live game?" : "Leave the active live game?",
+        )
+      )
+        return;
+      if (isHost && endDiscordGame()) return;
+      this.$store.commit("session/setSpectator", false);
+      this.$store.commit("session/setSessionId", "");
     },
     addPlayer() {
       if (this.session.isSpectator) return;
@@ -605,14 +633,37 @@ export default {
     transform: rotate(0deg);
   }
 
-  .discord-recall-form {
+  .discord-recall-button {
     display: flex;
-    gap: 4px;
+    justify-content: space-between;
     width: 100%;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
 
-    input {
-      flex: 1;
-      min-width: 0;
+    &:disabled {
+      cursor: default;
+      opacity: 0.65;
+    }
+  }
+
+  li.discord-link-code {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+    overflow-wrap: anywhere;
+
+    &:hover {
+      color: white;
+      cursor: default;
+    }
+
+    button + button {
+      margin-left: 4px;
     }
   }
 

@@ -85,6 +85,9 @@ export default {
       version,
     };
   },
+  mounted() {
+    if (document.activeElement === document.body) this.$el.focus();
+  },
   methods: {
     keyup({ key, ctrlKey, metaKey }) {
       if (ctrlKey || metaKey) return;

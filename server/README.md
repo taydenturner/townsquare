@@ -17,9 +17,9 @@ cd server/
 NODE_ENV=development node index.js
 ```
 
-This will open the backend server on `localhost:8001` and you
-need to adjust your `/src/store/socket.js` file to connect to
-the localhost backend.
+This starts the backend on `ws://localhost:8001`. Run `npm run serve`
+from the project root in a separate terminal to start the web app. The
+development web app connects to the local backend automatically.
 
 ### Live setup
 

@@ -1,7 +1,9 @@
 class LiveSession {
   constructor(store) {
-    this._wss = "wss://clocktower.live:8001/";
-    // this._wss = "ws://localhost:8081/"; // uncomment if using local server with NODE_ENV=development
+    this._wss =
+      process.env.NODE_ENV === "development"
+        ? "ws://localhost:8001/"
+        : "wss://clocktower.live:8001/";
     this._socket = null;
     this._isSpectator = true;
     this._gamestate = [];

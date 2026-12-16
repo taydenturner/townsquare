@@ -1,3 +1,9 @@
+let liveSession;
+
+export function requestDiscordRecall(accessKey) {
+  return liveSession?.recallDiscord(accessKey);
+}
+
 class LiveSession {
   constructor(store) {
     this._wss =
@@ -41,6 +47,7 @@ class LiveSession {
     this._socket.onopen = this._onOpen.bind(this);
     this._socket.onclose = (err) => {
       this._socket = null;
+      this._store.commit("session/resetDiscordRecall");
       clearInterval(this._pingTimer);
       this._pingTimer = null;
       if (err.code !== 1000) {
@@ -67,6 +74,24 @@ class LiveSession {
     if (this._socket && this._socket.readyState === 1) {
       this._socket.send(JSON.stringify([command, params]));
     }
+  }
+
+  recallDiscord(accessKey) {
+    const { available, pending } = this._store.state.session.discordRecall;
+    if (
+      !available ||
+      pending ||
+      this._isSpectator ||
+      this._socket?.readyState !== WebSocket.OPEN
+    ) {
+      return false;
+    }
+    this._store.commit("session/setDiscordRecall", {
+      pending: true,
+      message: "",
+    });
+    this._send("discord:recall", accessKey);
+    return true;
   }
 
   /**
@@ -131,6 +156,26 @@ class LiveSession {
       console.log("unsupported socket message", data);
     }
     switch (command) {
+      case "discord:available":
+        if (
+          process.env.NODE_ENV === "development" &&
+          !this._isSpectator &&
+          params === true
+        ) {
+          this._store.commit("session/setDiscordRecall", { available: true });
+        }
+        break;
+      case "discord:result":
+        if (
+          this._store.state.session.discordRecall.pending &&
+          typeof params === "string"
+        ) {
+          this._store.commit("session/setDiscordRecall", {
+            pending: false,
+            message: params,
+          });
+        }
+        break;
       case "getGamestate":
         this.sendGamestate(params);
         break;
@@ -302,6 +347,7 @@ class LiveSession {
    */
   disconnect() {
     this._pings = {};
+    this._store.commit("session/resetDiscordRecall");
     this._store.commit("session/setPlayerCount", 0);
     this._store.commit("session/setPing", 0);
     this._store.commit("session/setReconnecting", false);
@@ -1121,6 +1167,7 @@ class LiveSession {
 export default (store) => {
   // setup
   const session = new LiveSession(store);
+  liveSession = session;
 
   // listen to actions
   store.subscribeAction(({ type }) => {

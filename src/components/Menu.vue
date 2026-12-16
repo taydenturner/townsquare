@@ -143,6 +143,36 @@
               Copy Player Link
               <em><font-awesome-icon icon="copy" /></em>
             </li>
+            <template v-if="!session.isSpectator && discordRecall.available">
+              <li @click="toggleRecallForm">
+                {{
+                  discordRecall.pending
+                    ? "Recalling players…"
+                    : "Recall to Town Square"
+                }}
+                <em><font-awesome-icon :icon="['fab', 'discord']" /></em>
+              </li>
+              <li v-if="showRecallForm">
+                <form
+                  class="discord-recall-form"
+                  @submit.prevent="submitDiscordRecall"
+                  @keyup.stop
+                >
+                  <input
+                    name="recallKey"
+                    type="password"
+                    aria-label="Discord recall access key"
+                    placeholder="Discord recall access key"
+                    autocomplete="off"
+                    required
+                  />
+                  <button type="submit">Recall</button>
+                </form>
+              </li>
+              <li v-if="discordRecall.message" role="status">
+                <small>{{ discordRecall.message }}</small>
+              </li>
+            </template>
             <li
               v-if="!session.isSpectator && showSendCharacters"
               @click="distributeRoles"
@@ -296,9 +326,13 @@
 
 <script>
 import { mapMutations, mapState } from "vuex";
+import { requestDiscordRecall } from "../store/socket";
 
 export default {
   computed: {
+    discordRecall() {
+      return this.session.discordRecall;
+    },
     showSendCharacters: function () {
       return (
         this.npcs.some((npc) => npc.id === "gardener") &&
@@ -311,9 +345,26 @@ export default {
   data() {
     return {
       tab: "grimoire",
+      showRecallForm: false,
     };
   },
+  watch: {
+    "discordRecall.available"(available) {
+      if (!available) {
+        this.showRecallForm = false;
+      }
+    },
+  },
   methods: {
+    toggleRecallForm() {
+      if (this.discordRecall.pending) return;
+      this.showRecallForm = !this.showRecallForm;
+    },
+    submitDiscordRecall({ currentTarget: form }) {
+      const key = form.elements.namedItem("recallKey").value.trim();
+      form.reset();
+      if (requestDiscordRecall(key)) this.showRecallForm = false;
+    },
     setBackground() {
       const background = prompt("Enter custom background URL");
       if (background || background === "") {
@@ -552,6 +603,17 @@ export default {
 
   &.open {
     transform: rotate(0deg);
+  }
+
+  .discord-recall-form {
+    display: flex;
+    gap: 4px;
+    width: 100%;
+
+    input {
+      flex: 1;
+      min-width: 0;
+    }
   }
 
   > svg {

@@ -4,6 +4,10 @@ const https = require("https");
 const { URL } = require("url");
 const WebSocket = require("ws");
 const client = require("prom-client");
+const {
+  isDiscordControl,
+  loadLocalRecallControls,
+} = require("./discord/controls");
 
 // Create a Registry which registers the metrics
 const register = new client.Registry();
@@ -14,28 +18,34 @@ register.setDefaultLabels({
 
 const PING_INTERVAL = 30000; // 30 seconds
 
-const options = {};
+const development =
+  process.env.NODE_ENV === "development" || process.argv.includes("--local");
+const discordRecall = development ? loadLocalRecallControls() : undefined;
 
-if (process.env.NODE_ENV !== "development") {
-  options.cert = fs.readFileSync(
-    "/etc/letsencrypt/live/clocktower.live/fullchain.pem",
-  );
-  options.key = fs.readFileSync(
-    "/etc/letsencrypt/live/clocktower.live/privkey.pem",
-  );
-}
-
-const server = https.createServer(options);
+const server = development
+  ? null
+  : https.createServer({
+      cert: fs.readFileSync(
+        "/etc/letsencrypt/live/clocktower.live/fullchain.pem",
+      ),
+      key: fs.readFileSync("/etc/letsencrypt/live/clocktower.live/privkey.pem"),
+    });
 const wss = new WebSocket.Server({
-  ...(process.env.NODE_ENV === "development"
-    ? { host: "localhost", port: 8001 }
-    : { server }),
+  ...(development ? { host: "localhost", port: 8001 } : { server }),
   verifyClient: (info) =>
     info.origin &&
     !!info.origin.match(
       /^https?:\/\/([^.]+\.github\.io|localhost|clocktower\.live)/i,
     ),
 });
+
+if (development) {
+  wss.once("listening", () => {
+    const { port } = wss.address();
+    console.log(`Local session server listening on ws://localhost:${port}`);
+    console.log(`Discord recall ${discordRecall ? "enabled" : "disabled"}.`);
+  });
+}
 
 function noop() {}
 
@@ -188,6 +198,7 @@ wss.on("connection", function connection(ws, req) {
     channels[ws.channel] = [];
   }
   channels[ws.channel].push(ws);
+  if (discordRecall) discordRecall.announce(ws, req.headers.origin);
   // start ping pong
   ws.ping(noop);
   ws.on("pong", heartbeat);
@@ -205,9 +216,23 @@ wss.on("connection", function connection(ws, req) {
       metrics.connection_terminated_spam.inc();
       return;
     }
-    const messageType = data.toLocaleLowerCase().substr(1).split(",", 1).pop();
+    let message;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!Array.isArray(message) || typeof message[0] !== "string") return;
+    const [command, payload] = message;
+    const messageType = command.toLowerCase();
+    if (isDiscordControl(command)) {
+      if (discordRecall && messageType === "discord:recall") {
+        void discordRecall.recall(ws, req.headers.origin, payload);
+      }
+      return;
+    }
     switch (messageType) {
-      case '"ping"':
+      case "ping":
         // ping messages will only be sent host -> all or all -> host
         channels[ws.channel].forEach(function each(client) {
           if (
@@ -225,7 +250,16 @@ wss.on("connection", function connection(ws, req) {
           }
         });
         break;
-      case '"direct"':
+      case "direct":
+        if (
+          !payload ||
+          typeof payload !== "object" ||
+          Object.values(payload).some(
+            (entry) => Array.isArray(entry) && isDiscordControl(entry[0]),
+          )
+        ) {
+          return;
+        }
         // handle "direct" messages differently
         console.log(
           new Date(),
@@ -235,21 +269,16 @@ wss.on("connection", function connection(ws, req) {
           ws._socket.remoteAddress,
           data,
         );
-        try {
-          const dataToPlayer = JSON.parse(data)[1];
-          channels[ws.channel].forEach(function each(client) {
-            if (
-              client !== ws &&
-              client.readyState === WebSocket.OPEN &&
-              dataToPlayer[client.playerId]
-            ) {
-              client.send(JSON.stringify(dataToPlayer[client.playerId]));
-              metrics.messages_outgoing.inc();
-            }
-          });
-        } catch (e) {
-          console.log("error parsing direct message JSON", e);
-        }
+        channels[ws.channel].forEach(function each(client) {
+          if (
+            client !== ws &&
+            client.readyState === WebSocket.OPEN &&
+            payload[client.playerId]
+          ) {
+            client.send(JSON.stringify(payload[client.playerId]));
+            metrics.messages_outgoing.inc();
+          }
+        });
         break;
       default:
         // all other messages
@@ -306,7 +335,7 @@ wss.on("close", function close() {
 });
 
 // prod mode with stats API
-if (process.env.NODE_ENV !== "development") {
+if (server) {
   console.log("server starting");
   server.listen(8001);
   server.on("request", (req, res) => {

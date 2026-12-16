@@ -1,53 +1,45 @@
-## Live session server
-This is the home of the NodeJS live session backend.
-It allows a Storyteller and their player to communicate through
-a Websocket interface with each other.
+# Live session server
 
-In order to run it, you need a recent NodeJS version (v12+) and a set
-of SSL Certificate and Key files in order to run the socket through
-a secured connection.
+The session server connects Storyteller and player browsers over WebSockets.
 
-### Local setup
+## Run locally
 
-To run the backend locally, use the following commands from the project root:
+Install the project dependencies from the repository root:
 
-```shell
-npm install
-cd server/
-NODE_ENV=development node index.js
+```sh
+npm ci
 ```
 
-This starts the backend on `ws://localhost:8001`. Run `npm run serve`
-from the project root in a separate terminal to start the web app. The
-development web app connects to the local backend automatically.
+Start the session server:
 
-### Live setup
-
-Generate a `cert.pem` and `key.pem` file for the domain that your
-live session backend will be available under, for example with [Let's Encrypt](https://letsencrypt.org/).
-Copy or symlink these 2 files into your `server/` folder and then run
-the following commands from the project root:
-
-```shell
-npm install
-cd server/
-node index.js
+```sh
+npm run serve:session
 ```
 
-This will make the backend server available at your domain on port 8001.
-If you want to have it automatically recover on crash or server restart,
-you could use [pm2](https://pm2.keymetrics.io/) with the provided `ecosystem.config.js`
+In a second terminal, start the web app:
 
-### Allowing access from different domains
-
-Currently the backend server only accepts connections coming from
-pages hosted on github.io or localhost. If you want to use your own
-domain for the page, make sure to adjust the domain whitelist pattern
-around line 15 in the `index.js`:
-
-```ecmascript 6
-  verifyClient: info =>
-    !!info.origin.match(
-      /^https?:\/\/([^.]+\.github\.io|localhost|live\.clocktower\.online|eddbra1nprivatetownsquare\.xyz)/i
-    )
+```sh
+npm run serve -- --host localhost --port 8080
 ```
+
+Open [http://localhost:8080](http://localhost:8080). The development app
+connects to `ws://localhost:8001` automatically. Use **H** to host and **J** in
+a private browser window to join with the same session code. In PowerShell,
+use `npm.cmd` in place of `npm` if script execution is blocked.
+
+To add **Recall to Town Square** to the Storyteller menu, follow the
+[Discord bot setup guide](discord/README.md).
+
+## Deploy the session server
+
+The production server listens on port `8001` with TLS. The certificate paths
+and allowed browser origins are set in [server/index.js](index.js). Update
+them for your deployment before starting the server:
+
+```sh
+npm ci
+node server/index.js
+```
+
+The repository also includes a [PM2 configuration](ecosystem.config.js) for
+running the service under a process manager.

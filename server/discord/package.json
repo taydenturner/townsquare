@@ -1,0 +1,16 @@
+{
+  "name": "townsquare-discord",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24.17.0"
+  },
+  "scripts": {
+    "preview": "node --env-file-if-exists=.env.discord.local cli.js --dry-run",
+    "recall": "node --env-file-if-exists=.env.discord.local cli.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "discord.js": "14.28.1"
+  }
+}

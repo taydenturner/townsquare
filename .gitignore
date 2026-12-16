@@ -5,3 +5,4 @@ tmp
 *.pem
 .DS_Store
 src/assets/icons
+/server/discord/.env.discord.local

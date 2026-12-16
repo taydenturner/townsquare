@@ -1,5 +1,7 @@
+const crypto = require("crypto");
 const fs = require("fs");
 const https = require("https");
+const { URL } = require("url");
 const WebSocket = require("ws");
 const client = require("prom-client");
 
@@ -7,7 +9,7 @@ const client = require("prom-client");
 const register = new client.Registry();
 // Add a default label which is added to all metrics
 register.setDefaultLabels({
-  app: "clocktower-online"
+  app: "clocktower-online",
 });
 
 const PING_INTERVAL = 30000; // 30 seconds
@@ -15,18 +17,22 @@ const PING_INTERVAL = 30000; // 30 seconds
 const options = {};
 
 if (process.env.NODE_ENV !== "development") {
-  options.cert = fs.readFileSync("cert.pem");
-  options.key = fs.readFileSync("key.pem");
+  options.cert = fs.readFileSync(
+    "/etc/letsencrypt/live/clocktower.live/fullchain.pem",
+  );
+  options.key = fs.readFileSync(
+    "/etc/letsencrypt/live/clocktower.live/privkey.pem",
+  );
 }
 
 const server = https.createServer(options);
 const wss = new WebSocket.Server({
-  ...(process.env.NODE_ENV === "development" ? { port: 8081 } : { server }),
-  verifyClient: info =>
+  ...(process.env.NODE_ENV === "development" ? { port: 8001 } : { server }),
+  verifyClient: (info) =>
     info.origin &&
     !!info.origin.match(
-      /^https?:\/\/([^.]+\.github\.io|localhost|clocktower\.online|eddbra1nprivatetownsquare\.xyz)/i
-    )
+      /^https?:\/\/([^.]+\.github\.io|localhost|clocktower\.live)/i,
+    ),
 });
 
 function noop() {}
@@ -48,14 +54,14 @@ const metrics = {
     help: "Concurrent Players",
     collect() {
       this.set(wss.clients.size);
-    }
+    },
   }),
   channels_concurrent: new client.Gauge({
     name: "channels_concurrent",
     help: "Concurrent Channels",
     collect() {
       this.set(Object.keys(channels).length);
-    }
+    },
   }),
   channels_list: new client.Gauge({
     name: "channel_players",
@@ -66,35 +72,39 @@ const metrics = {
         this.set(
           { name: channel },
           channels[channel].filter(
-            ws =>
+            (ws) =>
               ws &&
               (ws.readyState === WebSocket.OPEN ||
-                ws.readyState === WebSocket.CONNECTING)
-          ).length
+                ws.readyState === WebSocket.CONNECTING),
+          ).length,
         );
       }
-    }
+    },
   }),
   messages_incoming: new client.Counter({
     name: "messages_incoming",
-    help: "Incoming messages"
+    help: "Incoming messages",
   }),
   messages_outgoing: new client.Counter({
     name: "messages_outgoing",
-    help: "Outgoing messages"
+    help: "Outgoing messages",
   }),
   connection_terminated_host: new client.Counter({
     name: "connection_terminated_host",
-    help: "Terminated connection due to host already present"
+    help: "Terminated connection due to host already present",
   }),
   connection_terminated_spam: new client.Counter({
     name: "connection_terminated_spam",
-    help: "Terminated connection due to message spam"
+    help: "Terminated connection due to message spam",
   }),
   connection_terminated_timeout: new client.Counter({
     name: "connection_terminated_timeout",
-    help: "Terminated connection due to timeout"
-  })
+    help: "Terminated connection due to timeout",
+  }),
+  connection_terminated_player_validate: new client.Counter({
+    name: "connection_terminated_player_validate",
+    help: "Terminated connection due to player validation failure",
+  }),
 };
 
 // register metrics
@@ -104,25 +114,69 @@ for (let metric in metrics) {
 
 // a new client connects
 wss.on("connection", function connection(ws, req) {
-  // url pattern: clocktower.online/<channel>/<playerId|host>
-  const url = req.url.toLocaleLowerCase().split("/");
-  ws.playerId = url.pop();
-  ws.channel = url.pop();
+  // url pattern: clocktower.live/<channel>/<playerId|host>
+  const url = new URL(req.url, "wss://clocktower.live/");
+  [ws.channel, ws.playerId] = url.pathname
+    .replace(/^\//, "")
+    .split("/")
+    .map((c) => decodeURIComponent(c));
+  ws.channel = ws.channel.toLowerCase();
   // check for another host on this channel
   if (
     ws.playerId === "host" &&
     channels[ws.channel] &&
     channels[ws.channel].some(
-      client =>
+      (client) =>
         client !== ws &&
         client.readyState === WebSocket.OPEN &&
-        client.playerId === "host"
+        client.playerId === "host",
     )
   ) {
     console.log(ws.channel, "duplicate host");
     ws.close(1000, `The channel "${ws.channel}" already has a host`);
     metrics.connection_terminated_host.inc();
     return;
+  }
+  // Validate the player ID to confirm it's not an impersonation.
+  if (ws.playerId && ws.playerId.indexOf("__s_") === 0) {
+    let correctPlayerId;
+    let rawSecret = url.searchParams.get("secret");
+    if (rawSecret) {
+      let playerSecret = new Uint8Array(Buffer.from(rawSecret, "base64url"));
+      const digestInput = new Uint8Array([
+        155,
+        113,
+        7,
+        193,
+        229,
+        225,
+        124,
+        147,
+        153,
+        27,
+        254,
+        60,
+        164,
+        234,
+        108,
+        10,
+        ...playerSecret,
+      ]);
+      correctPlayerId =
+        "__s_" +
+        crypto.createHash("sha256").update(digestInput).digest("base64url");
+    }
+    if (ws.playerId !== correctPlayerId) {
+      console.log(
+        ws.channel,
+        ws.playerId,
+        ws._socket.remoteAddress,
+        "possible player impersonation rejected",
+      );
+      ws.close(1000, "Player secret failed to validate.");
+      metrics.connection_terminated_player_validate.inc();
+      return;
+    }
   }
   ws.isAlive = true;
   ws.pingStart = new Date().getTime();
@@ -144,16 +198,12 @@ wss.on("connection", function connection(ws, req) {
       console.log(ws.channel, "disconnecting user due to spam");
       ws.close(
         1000,
-        "Your app seems to be malfunctioning, please clear your browser cache."
+        "Your app seems to be malfunctioning, please clear your browser cache.",
       );
       metrics.connection_terminated_spam.inc();
       return;
     }
-    const messageType = data
-      .toLocaleLowerCase()
-      .substr(1)
-      .split(",", 1)
-      .pop();
+    const messageType = data.toLocaleLowerCase().substr(1).split(",", 1).pop();
     switch (messageType) {
       case '"ping"':
         // ping messages will only be sent host -> all or all -> host
@@ -164,7 +214,10 @@ wss.on("connection", function connection(ws, req) {
             (ws.playerId === "host" || client.playerId === "host")
           ) {
             client.send(
-              data.replace(/latency/, (client.latency || 0) + (ws.latency || 0))
+              data.replace(
+                /latency/,
+                (client.latency || 0) + (ws.latency || 0),
+              ),
             );
             metrics.messages_outgoing.inc();
           }
@@ -177,7 +230,8 @@ wss.on("connection", function connection(ws, req) {
           wss.clients.size,
           ws.channel,
           ws.playerId,
-          data
+          ws._socket.remoteAddress,
+          data,
         );
         try {
           const dataToPlayer = JSON.parse(data)[1];
@@ -202,7 +256,7 @@ wss.on("connection", function connection(ws, req) {
           wss.clients.size,
           ws.channel,
           ws.playerId,
-          data
+          data,
         );
         channels[ws.channel].forEach(function each(client) {
           if (client !== ws && client.readyState === WebSocket.OPEN) {
@@ -232,10 +286,10 @@ const interval = setInterval(function ping() {
     if (
       !channels[channel].length ||
       !channels[channel].some(
-        ws =>
+        (ws) =>
           ws &&
           (ws.readyState === WebSocket.OPEN ||
-            ws.readyState === WebSocket.CONNECTING)
+            ws.readyState === WebSocket.CONNECTING),
       )
     ) {
       metrics.channels_list.remove({ name: channel });
@@ -252,9 +306,9 @@ wss.on("close", function close() {
 // prod mode with stats API
 if (process.env.NODE_ENV !== "development") {
   console.log("server starting");
-  server.listen(8080);
+  server.listen(8001);
   server.on("request", (req, res) => {
     res.setHeader("Content-Type", register.contentType);
-    register.metrics().then(out => res.end(out));
+    register.metrics().then((out) => res.end(out));
   });
 }

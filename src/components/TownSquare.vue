@@ -5,7 +5,7 @@
     :class="{
       public: grimoire.isPublic,
       spectator: session.isSpectator,
-      vote: session.nomination
+      vote: session.nomination,
     }"
   >
     <ul class="circle" :class="['size-' + players.length]">
@@ -13,12 +13,13 @@
         v-for="(player, index) in players"
         :key="index"
         :player="player"
+        :is-nominating="nominate === players.indexOf(player)"
         @trigger="handleTrigger(index, $event)"
         :class="{
           from: Math.max(swap, move, nominate) === index,
           swap: swap > -1,
           move: move > -1,
-          nominate: nominate > -1
+          nominate: nominate > -1,
         }"
       ></Player>
     </ul>
@@ -30,8 +31,8 @@
       :class="{ closed: !isBluffsOpen }"
     >
       <h3>
-        <span v-if="session.isSpectator">Other characters</span>
-        <span v-else>Demon bluffs</span>
+        <span v-if="session.isSpectator">Other Characters</span>
+        <span v-else>Demon Bluffs</span>
         <font-awesome-icon icon="times-circle" @click.stop="toggleBluffs" />
         <font-awesome-icon icon="plus-circle" @click.stop="toggleBluffs" />
       </h3>
@@ -46,35 +47,47 @@
       </ul>
     </div>
 
-    <div class="fabled" :class="{ closed: !isFabledOpen }" v-if="fabled.length">
+    <div
+      class="npcs"
+      :class="{ closed: !isNpcsOpen }"
+      v-if="npcs.length && players.length"
+    >
       <h3>
-        <span>Fabled</span>
-        <font-awesome-icon icon="times-circle" @click.stop="toggleFabled" />
-        <font-awesome-icon icon="plus-circle" @click.stop="toggleFabled" />
+        <span>NPCs</span>
+        <font-awesome-icon icon="times-circle" @click.stop="toggleNpcs" />
+        <font-awesome-icon icon="plus-circle" @click.stop="toggleNpcs" />
       </h3>
       <ul>
         <li
-          v-for="(role, index) in fabled"
+          v-for="(role, index) in npcs"
           :key="index"
-          @click="removeFabled(index)"
+          @click="removeNpc(index)"
         >
           <div
             class="night-order first"
-            v-if="nightOrder.get(role).first && grimoire.isNightOrder"
+            v-if="
+              nightOrder.get(role).first &&
+              grimoire.isNightOrder &&
+              !session.isSpectator
+            "
           >
-            <em>{{ nightOrder.get(role).first }}.</em>
-            <span v-if="role.firstNightReminder">{{
-              role.firstNightReminder
-            }}</span>
+            <em>{{ nightOrder.get(role).first }}</em>
+            <span class="description" v-if="role.firstNightReminder">
+              <span v-html="formatNightReminder(role.firstNightReminder)" />
+            </span>
           </div>
           <div
             class="night-order other"
-            v-if="nightOrder.get(role).other && grimoire.isNightOrder"
+            v-if="
+              nightOrder.get(role).other &&
+              grimoire.isNightOrder &&
+              !session.isSpectator
+            "
           >
-            <em>{{ nightOrder.get(role).other }}.</em>
-            <span v-if="role.otherNightReminder">{{
-              role.otherNightReminder
-            }}</span>
+            <em>{{ nightOrder.get(role).other }}</em>
+            <span class="description" v-if="role.otherNightReminder">
+              <span v-html="formatNightReminder(role.otherNightReminder)" />
+            </span>
           </div>
           <Token :role="role"></Token>
         </li>
@@ -98,12 +111,12 @@ export default {
     Player,
     Token,
     RoleModal,
-    ReminderModal
+    ReminderModal,
   },
   computed: {
     ...mapGetters({ nightOrder: "players/nightOrder" }),
-    ...mapState(["grimoire", "roles", "session"]),
-    ...mapState("players", ["players", "bluffs", "fabled"])
+    ...mapState(["grimoire", "roles", "session", "bluffs", "npcs"]),
+    ...mapState("players", ["players"]),
   },
   data() {
     return {
@@ -113,19 +126,24 @@ export default {
       move: -1,
       nominate: -1,
       isBluffsOpen: true,
-      isFabledOpen: true
+      isNpcsOpen: true,
     };
   },
   methods: {
+    formatNightReminder(text) {
+      return text
+        .replace(/\*(.*?)\*/g, "<b>$1</b>")
+        .replace(/:reminder:/g, '<i class="reminder-token"></i>');
+    },
     toggleBluffs() {
       this.isBluffsOpen = !this.isBluffsOpen;
     },
-    toggleFabled() {
-      this.isFabledOpen = !this.isFabledOpen;
+    toggleNpcs() {
+      this.isNpcsOpen = !this.isNpcsOpen;
     },
-    removeFabled(index) {
+    removeNpc(index) {
       if (this.session.isSpectator) return;
-      this.$store.commit("players/setFabled", { index });
+      this.$store.commit("setNpcs", { index });
     },
     handleTrigger(playerIndex, [method, params]) {
       if (typeof this[method] === "function") {
@@ -134,7 +152,8 @@ export default {
     },
     claimSeat(playerIndex) {
       if (!this.session.isSpectator) return;
-      if (this.session.playerId === this.players[playerIndex].id) {
+      const player = this.players[playerIndex];
+      if (this.session.playerId === player.id && player.connected) {
         this.$store.commit("session/claimSeat", -1);
       } else {
         this.$store.commit("session/claimSeat", playerIndex);
@@ -146,7 +165,11 @@ export default {
     },
     openRoleModal(playerIndex) {
       const player = this.players[playerIndex];
-      if (this.session.isSpectator && player && player.role.team === "traveler")
+      if (
+        this.session.isSpectator &&
+        player &&
+        player.role.team === "traveller"
+      )
         return;
       this.selectedPlayer = playerIndex;
       this.$store.commit("toggleModal", "role");
@@ -155,7 +178,7 @@ export default {
       if (this.session.isSpectator || this.session.lockedVote) return;
       if (
         confirm(
-          `Do you really want to remove ${this.players[playerIndex].name}?`
+          `Do you really want to remove ${this.players[playerIndex].name}?`,
         )
       ) {
         const { nomination } = this.session;
@@ -170,7 +193,7 @@ export default {
             // update nomination array if removed player has lower index
             this.$store.commit("session/setNomination", [
               nomination[0] > playerIndex ? nomination[0] - 1 : nomination[0],
-              nomination[1] > playerIndex ? nomination[1] - 1 : nomination[1]
+              nomination[1] > playerIndex ? nomination[1] - 1 : nomination[1],
             ]);
           }
         }
@@ -186,7 +209,7 @@ export default {
         if (this.session.nomination) {
           // update nomination if one of the involved players is swapped
           const swapTo = this.players.indexOf(to);
-          const updatedNomination = this.session.nomination.map(nom => {
+          const updatedNomination = this.session.nomination.map((nom) => {
             if (nom === this.swap) return swapTo;
             if (nom === swapTo) return this.swap;
             return nom;
@@ -200,7 +223,7 @@ export default {
         }
         this.$store.commit("players/swap", [
           this.swap,
-          this.players.indexOf(to)
+          this.players.indexOf(to),
         ]);
         this.cancel();
       }
@@ -214,7 +237,7 @@ export default {
         if (this.session.nomination) {
           // update nomination if it is affected by the move
           const moveTo = this.players.indexOf(to);
-          const updatedNomination = this.session.nomination.map(nom => {
+          const updatedNomination = this.session.nomination.map((nom) => {
             if (nom === this.move) return moveTo;
             if (nom > this.move && nom <= moveTo) return nom - 1;
             if (nom < this.move && nom >= moveTo) return nom + 1;
@@ -229,7 +252,7 @@ export default {
         }
         this.$store.commit("players/move", [
           this.move,
-          this.players.indexOf(to)
+          this.players.indexOf(to),
         ]);
         this.cancel();
       }
@@ -237,8 +260,9 @@ export default {
     nominatePlayer(from, to) {
       if (this.session.isSpectator || this.session.lockedVote) return;
       if (to === undefined) {
+        const previousNominate = this.nominate;
         this.cancel();
-        if (from !== this.nominate) {
+        if (from !== previousNominate) {
           this.nominate = from;
         }
       } else {
@@ -251,8 +275,8 @@ export default {
       this.move = -1;
       this.swap = -1;
       this.nominate = -1;
-    }
-  }
+    },
+  },
 };
 </script>
 
@@ -277,6 +301,10 @@ export default {
   list-style: none;
   margin: 0;
 
+  @media (orientation: portrait) {
+    height: 100vw;
+  }
+
   > li {
     position: absolute;
     left: 50%;
@@ -294,7 +322,7 @@ export default {
       pointer-events: all;
     }
     > .reminder {
-      margin-left: -25%;
+      margin-left: calc(-25% - 2.5px);
       width: 50%;
       pointer-events: all;
     }
@@ -324,6 +352,12 @@ export default {
             left: 100%;
           }
         }
+        .player .overlay svg.hand.fa-hand-paper {
+          transform: scaleX(-100%);
+        }
+        .player.hand-raised .overlay svg.hand.fa-hand-paper {
+          transform: scaleX(-100%) rotateZ(45deg) translateY(-35%);
+        }
         .fold-enter-active,
         .fold-leave-active {
           transform-origin: right center;
@@ -341,16 +375,6 @@ export default {
             border-left-color: black;
             right: auto;
             left: 100%;
-          }
-        }
-        .pronouns {
-          left: 110%;
-          right: auto;
-          &:before {
-            border-left-color: transparent;
-            border-right-color: black;
-            left: auto;
-            right: 100%;
           }
         }
       } @else {
@@ -395,14 +419,14 @@ export default {
   }
 }
 
-/***** Demon bluffs / Fabled *******/
+/***** Demon bluffs / NPCs *******/
 #townsquare > .bluffs,
-#townsquare > .fabled {
+#townsquare > .npcs {
   position: absolute;
   &.bluffs {
     bottom: 10px;
   }
-  &.fabled {
+  &.npcs {
     top: 10px;
   }
   left: 10px;
@@ -465,6 +489,13 @@ export default {
       display: inline-block;
       transition: all 250ms;
     }
+
+    @media (orientation: portrait) {
+      li {
+        width: 16vw;
+        height: 16vw;
+      }
+    }
   }
   &.closed {
     svg.fa-times-circle {
@@ -491,11 +522,11 @@ export default {
   transform: scale(0.1);
 }
 
-.fabled ul li .token:before {
+.npcs ul li .token:before {
   content: " ";
   opacity: 0;
   transition: opacity 250ms;
-  background-image: url("../assets/icons/x.png");
+  background-image: url("../assets/x.webp");
   z-index: 2;
 }
 
@@ -526,7 +557,7 @@ export default {
     opacity: 0;
   }
 
-  span {
+  .description {
     display: flex;
     position: absolute;
     padding: 5px 10px 5px 30px;
@@ -541,6 +572,18 @@ export default {
     align-items: center;
     opacity: 0;
     transition: opacity 200ms ease-in-out;
+
+    i.reminder-token {
+      display: inline-block;
+      vertical-align: middle;
+      height: 20px;
+      width: 20px;
+      border: 1px solid white;
+      border-radius: 50%;
+      top: -2px;
+      background: url("../assets/reminder.webp") no-repeat 50%;
+      background-size: 100%;
+    }
 
     &:before {
       transform: rotate(-90deg);
@@ -563,7 +606,7 @@ export default {
     }
   }
 
-  &.first span {
+  &.first .description {
     right: 120%;
     background: linear-gradient(
       to right,
@@ -580,7 +623,7 @@ export default {
     }
   }
 
-  &.other span {
+  &.other .description {
     left: 120%;
     background: linear-gradient(to right, $demon 0%, rgba(0, 0, 0, 0.5) 20%);
     &:before {
@@ -621,13 +664,13 @@ export default {
     background: linear-gradient(180deg, rgba(0, 0, 0, 1) 0%, $demon 100%);
   }
 
-  em:hover + span {
+  em:hover + .description {
     opacity: 1;
   }
 
-  // adjustment for fabled
-  .fabled &.first {
-    span {
+  // adjustment for npcs
+  .npcs &.first {
+    .description {
       right: auto;
       left: 40px;
       &:after {
@@ -642,7 +685,7 @@ export default {
   }
 }
 
-#townsquare:not(.spectator) .fabled ul li:hover .token:before {
+#townsquare:not(.spectator) .npcs ul li:hover .token:before {
   opacity: 1;
 }
 </style>

@@ -4,11 +4,9 @@
       class="nomlog-summary"
       v-show="session.voteHistory.length && session.sessionId"
       @click="toggleModal('voteHistory')"
-      :title="
-        `${session.voteHistory.length} recent ${
-          session.voteHistory.length == 1 ? 'nomination' : 'nominations'
-        }`
-      "
+      :title="`${session.voteHistory.length} recent ${
+        session.voteHistory.length == 1 ? 'nomination' : 'nominations'
+      }`"
     >
       <font-awesome-icon icon="book-dead" />
       {{ session.voteHistory.length }}
@@ -17,15 +15,13 @@
       class="session"
       :class="{
         spectator: session.isSpectator,
-        reconnecting: session.isReconnecting
+        reconnecting: session.isReconnecting,
       }"
       v-if="session.sessionId"
       @click="leaveSession"
-      :title="
-        `${session.playerCount} other players in this session${
-          session.ping ? ' (' + session.ping + 'ms latency)' : ''
-        }`
-      "
+      :title="`${session.playerCount} other players in this session${
+        session.ping ? ' (' + session.ping + 'ms latency)' : ''
+      }`"
     >
       <font-awesome-icon icon="broadcast-tower" />
       {{ session.playerCount }}
@@ -58,13 +54,16 @@
             <template v-if="grimoire.isNight">Switch to Day</template>
             <em>[S]</em>
           </li>
-          <li @click="toggleNightOrder" v-if="players.length">
-            Night order
+          <li
+            @click="toggleNightOrder"
+            v-if="players.length && !session.isSpectator"
+          >
+            Night Order
             <em>
               <font-awesome-icon
                 :icon="[
                   'fas',
-                  grimoire.isNightOrder ? 'check-square' : 'square'
+                  grimoire.isNightOrder ? 'check-square' : 'square',
                 ]"
               />
             </em>
@@ -84,8 +83,18 @@
             </em>
           </li>
           <li @click="setBackground">
-            Background image
-            <em><font-awesome-icon icon="image"/></em>
+            Background Image
+            <em><font-awesome-icon icon="image" /></em>
+          </li>
+          <li @click="toggleUnofficial">
+            <small>Use Unofficial Art</small>
+            <em
+              ><font-awesome-icon
+                :icon="[
+                  'fas',
+                  grimoire.isArtUnofficial ? 'check-square' : 'square',
+                ]"
+            /></em>
           </li>
           <li v-if="!edition.isOfficial" @click="imageOptIn">
             <small>Show Custom Images</small>
@@ -93,7 +102,7 @@
               ><font-awesome-icon
                 :icon="[
                   'fas',
-                  grimoire.isImageOptIn ? 'check-square' : 'square'
+                  grimoire.isImageOptIn ? 'check-square' : 'square',
                 ]"
             /></em>
           </li>
@@ -118,31 +127,54 @@
           <li class="headline" v-if="session.sessionId">
             {{ session.isSpectator ? "Playing" : "Hosting" }}
           </li>
-          <li class="headline" v-else>
-            Live Session
-          </li>
+          <li class="headline" v-else>Live Session</li>
           <template v-if="!session.sessionId">
             <li @click="hostSession">Host (Storyteller)<em>[H]</em></li>
             <li @click="joinSession">Join (Player)<em>[J]</em></li>
           </template>
           <template v-else>
             <li v-if="session.ping">
-              Delay to {{ session.isSpectator ? "host" : "players" }}
+              <small>
+                Delay to {{ session.isSpectator ? "Host" : "Players" }}
+              </small>
               <em>{{ session.ping }}ms</em>
             </li>
             <li @click="copySessionUrl">
-              Copy player link
-              <em><font-awesome-icon icon="copy"/></em>
+              Copy Player Link
+              <em><font-awesome-icon icon="copy" /></em>
             </li>
-            <li v-if="!session.isSpectator" @click="distributeRoles">
+            <li
+              v-if="!session.isSpectator && showSendCharacters"
+              @click="distributeRoles"
+            >
               Send Characters
-              <em><font-awesome-icon icon="theater-masks"/></em>
+              <em><font-awesome-icon icon="seedling" /></em>
             </li>
             <li
               v-if="session.voteHistory.length || !session.isSpectator"
               @click="toggleModal('voteHistory')"
             >
-              Vote history<em>[V]</em>
+              Vote History<em>[V]</em>
+            </li>
+            <li v-if="!session.isSpectator" @click="setVoteWatching">
+              Secret Vote
+              <em
+                ><font-awesome-icon
+                  :icon="[
+                    'fas',
+                    !session.isVoteWatchingAllowed ? 'check-square' : 'square',
+                  ]"
+              /></em>
+            </li>
+            <li v-if="!session.isSpectator" @click="setTwoVotes">
+              Voting Twice
+              <em
+                ><font-awesome-icon
+                  :icon="[
+                    'fas',
+                    session.isTwoVotesEnabled ? 'check-square' : 'square',
+                  ]"
+              /></em>
             </li>
             <li @click="leaveSession">
               Leave Session
@@ -155,13 +187,27 @@
           <!-- Users -->
           <li class="headline">Players</li>
           <li @click="addPlayer" v-if="players.length < 20">Add<em>[A]</em></li>
+          <li v-if="!session.isSpectator" @click="toggleSelfNaming">
+            Allow Self-Naming
+            <em
+              ><font-awesome-icon
+                :icon="[
+                  'fas',
+                  session.allowSelfNaming ? 'check-square' : 'square',
+                ]"
+            /></em>
+          </li>
+          <li @click="lowerHands" v-if="players.length">
+            Lower All Hands
+            <em><font-awesome-icon icon="sign-language" /></em>
+          </li>
           <li @click="randomizeSeatings" v-if="players.length > 2">
             Randomize
-            <em><font-awesome-icon icon="dice"/></em>
+            <em><font-awesome-icon icon="dice" /></em>
           </li>
           <li @click="clearPlayers" v-if="players.length">
-            Remove all
-            <em><font-awesome-icon icon="trash-alt"/></em>
+            Remove All
+            <em><font-awesome-icon icon="trash-alt" /></em>
           </li>
         </template>
 
@@ -179,13 +225,13 @@
             Choose & Assign
             <em>[C]</em>
           </li>
-          <li v-if="!session.isSpectator" @click="toggleModal('fabled')">
-            Add Fabled
-            <em><font-awesome-icon icon="dragon"/></em>
+          <li v-if="!session.isSpectator" @click="toggleModal('npc')">
+            Add NPCs
+            <em><font-awesome-icon icon="dragon" /></em>
           </li>
           <li @click="clearRoles" v-if="players.length">
-            Remove all
-            <em><font-awesome-icon icon="trash-alt"/></em>
+            Clear All
+            <em><font-awesome-icon icon="trash-alt" /></em>
           </li>
         </template>
 
@@ -202,24 +248,42 @@
           </li>
           <li @click="toggleModal('gameState')">
             Game State JSON
-            <em><font-awesome-icon icon="file-code"/></em>
+            <em><font-awesome-icon icon="file-code" /></em>
+          </li>
+          <li @click="toggleMockAssignments">
+            Mock Assignments
+            <em
+              ><font-awesome-icon
+                :icon="[
+                  'fas',
+                  grimoire.isMockAssignmentsAllowed ? 'check-square' : 'square',
+                ]"
+            /></em>
           </li>
           <li>
-            <a href="https://discord.gg/Gd7ybwWbFk" target="_blank">
-              Join Discord
-            </a>
+            <small>
+              <a href="https://discord.gg/botc" target="_blank">
+                Join Unofficial Discord
+              </a>
+            </small>
             <em>
-              <a href="https://discord.gg/Gd7ybwWbFk" target="_blank">
+              <a href="https://discord.gg/botc" target="_blank">
                 <font-awesome-icon :icon="['fab', 'discord']" />
               </a>
             </em>
           </li>
           <li>
-            <a href="https://github.com/bra1n/townsquare" target="_blank">
-              Source code
+            <a
+              href="https://github.com/nicholas-eden/townsquare"
+              target="_blank"
+            >
+              Source Code
             </a>
             <em>
-              <a href="https://github.com/bra1n/townsquare" target="_blank">
+              <a
+                href="https://github.com/nicholas-eden/townsquare"
+                target="_blank"
+              >
                 <font-awesome-icon :icon="['fab', 'github']" />
               </a>
             </em>
@@ -235,12 +299,18 @@ import { mapMutations, mapState } from "vuex";
 
 export default {
   computed: {
-    ...mapState(["grimoire", "session", "edition"]),
-    ...mapState("players", ["players"])
+    showSendCharacters: function () {
+      return (
+        this.npcs.some((npc) => npc.id === "gardener") &&
+        !this.npcs.some((npc) => npc.id === "tor")
+      );
+    },
+    ...mapState(["grimoire", "session", "edition", "npcs"]),
+    ...mapState("players", ["players"]),
   },
   data() {
     return {
-      tab: "grimoire"
+      tab: "grimoire",
     };
   },
   methods: {
@@ -254,7 +324,7 @@ export default {
       if (this.session.sessionId) return;
       const sessionId = prompt(
         "Enter a channel number / name for your session",
-        Math.round(Math.random() * 10000)
+        Math.round(Math.random() * 10000),
       );
       if (sessionId) {
         this.$store.commit("session/clearVoteHistory");
@@ -278,7 +348,7 @@ export default {
           (() => {
             this.$store.commit("session/distributeRoles", false);
           }).bind(this),
-          2000
+          2000,
         );
       }
     },
@@ -292,7 +362,7 @@ export default {
     joinSession() {
       if (this.session.sessionId) return this.leaveSession();
       let sessionId = prompt(
-        "Enter the channel number / name of the session you want to join"
+        "Enter the channel number / name of the session you want to join",
       );
       if (sessionId.match(/^https?:\/\//i)) {
         sessionId = sessionId.split("#").pop();
@@ -313,10 +383,20 @@ export default {
     addPlayer() {
       if (this.session.isSpectator) return;
       if (this.players.length >= 20) return;
-      const name = prompt("Player name");
+      const name = prompt("Player name", "Player " + (this.players.length + 1));
       if (name) {
         this.$store.commit("players/add", name);
       }
+    },
+    lowerHands() {
+      if (this.session.isSpectator) return;
+      this.players.forEach((player) => {
+        this.$store.commit("players/update", {
+          player,
+          property: "handRaised",
+          value: false,
+        });
+      });
     },
     randomizeSeatings() {
       if (this.session.isSpectator) return;
@@ -332,6 +412,7 @@ export default {
           this.$store.commit("session/nomination");
         }
         this.$store.commit("players/clear");
+        this.$store.commit("setBluff");
       }
     },
     clearRoles() {
@@ -345,17 +426,58 @@ export default {
         this.$store.commit("session/setMarkedPlayer", -1);
       }
     },
+    toggleSelfNaming() {
+      if (this.session.isSpectator) return;
+      this.$store.commit(
+        "session/setAllowSelfNaming",
+        !this.session.allowSelfNaming,
+      );
+    },
+    setTwoVotes() {
+      if (this.session.isSpectator) return;
+      this.$store.commit(
+        "session/setTwoVotesEnabled",
+        !this.session.isTwoVotesEnabled,
+      );
+
+      if (!this.session.isTwoVotesEnabled) {
+        // Disable two votes for all players
+        this.players.forEach((player) => {
+          if (player.hasTwoVotes) {
+            this.$store.commit("players/update", {
+              player: player,
+              property: "hasTwoVotes",
+              value: false,
+            });
+          }
+        });
+      }
+    },
+    setVoteWatching() {
+      if (this.session.isSpectator) return;
+      this.$store.commit(
+        "session/setVoteWatchingAllowed",
+        !this.session.isVoteWatchingAllowed,
+      );
+
+      if (!this.session.isVoteWatchingAllowed) {
+        // Disable vote history if votes are hidden
+        this.$store.commit("session/setVoteHistoryAllowed", false);
+      }
+    },
     ...mapMutations([
       "toggleGrimoire",
       "toggleMenu",
+      "toggleUnofficial",
       "toggleImageOptIn",
       "toggleMuted",
       "toggleNightOrder",
       "toggleStatic",
+      "toggleMockAssignments",
       "setZoom",
-      "toggleModal"
-    ])
-  }
+      "toggleModal",
+    ]),
+  },
 };
 </script>
 
@@ -473,6 +595,10 @@ export default {
       justify-content: space-between;
       min-height: 30px;
 
+      @media (orientation: portrait) {
+        font-size: 16px;
+      }
+
       &.tabs {
         display: flex;
         padding: 0;
@@ -494,6 +620,7 @@ export default {
         }
         &.grimoire .fa-book-open,
         &.players .fa-users,
+        &.settings .fa-tools,
         &.characters .fa-theater-masks,
         &.session .fa-broadcast-tower,
         &.help .fa-question {
@@ -531,6 +658,10 @@ export default {
         rgba(0, 0, 0, 0.5) 80%,
         $demon 100%
       );
+
+      @media (orientation: portrait) {
+        font-size: 16px;
+      }
     }
   }
 }

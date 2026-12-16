@@ -1,6 +1,9 @@
 <template>
   <Modal
     class="night-reference"
+    :class="{
+      storyteller: !session.isSpectator,
+    }"
     @close="toggleModal('nightOrder')"
     v-if="modals.nightOrder && roles.size"
   >
@@ -12,6 +15,7 @@
     />
     <h3>
       Night Order
+      <br />
       <font-awesome-icon icon="cloud-moon" />
       {{ edition.name || "Custom Script" }}
     </h3>
@@ -31,28 +35,38 @@
                 v-for="(player, index) in role.players"
                 :class="{ dead: player.isDead }"
                 :key="index"
-                >{{
-                  player.name + (role.players.length > index + 1 ? "," : "")
-                }}</small
               >
+                <template v-if="!session.isSpectator">
+                  <div class="option" @click="setResponded(player, role.id)">
+                    {{ player.name }}
+                    <font-awesome-icon
+                      :icon="[
+                        'fas',
+                        !!player.hasResponded[role.id]
+                          ? 'check-square'
+                          : 'square',
+                      ]"
+                    />
+                  </div>
+                </template>
+                <template v-if="session.isSpectator">{{
+                  player.name + (role.players.length > index + 1 ? "," : "")
+                }}</template>
+              </small>
             </span>
           </span>
           <span
             class="icon"
             v-if="role.id"
             :style="{
-              backgroundImage: `url(${
-                role.image && grimoire.isImageOptIn
-                  ? role.image
-                  : require('../../assets/icons/' +
-                      (role.imageAlt || role.id) +
-                      '.png')
-              })`
+              backgroundImage: `url(${getNightOrderImage(role)})`,
             }"
           ></span>
-          <span class="reminder" v-if="role.firstNightReminder">
-            {{ role.firstNightReminder }}
-          </span>
+          <span
+            class="reminder"
+            v-if="role.firstNightReminder"
+            v-html="formatNightReminder(role.firstNightReminder)"
+          />
         </li>
       </ul>
       <ul class="other">
@@ -66,13 +80,7 @@
             class="icon"
             v-if="role.id"
             :style="{
-              backgroundImage: `url(${
-                role.image && grimoire.isImageOptIn
-                  ? role.image
-                  : require('../../assets/icons/' +
-                      (role.imageAlt || role.id) +
-                      '.png')
-              })`
+              backgroundImage: `url(${getNightOrderImage(role)})`,
             }"
           ></span>
           <span class="name">
@@ -83,15 +91,31 @@
                 v-for="(player, index) in role.players"
                 :class="{ dead: player.isDead }"
                 :key="index"
-                >{{
-                  player.name + (role.players.length > index + 1 ? "," : "")
-                }}</small
               >
+                <template v-if="!session.isSpectator">
+                  <div class="option" @click="setResponded(player, role.id)">
+                    <font-awesome-icon
+                      :icon="[
+                        'fas',
+                        !!player.hasResponded[role.id]
+                          ? 'check-square'
+                          : 'square',
+                      ]"
+                    />
+                    {{ player.name }}
+                  </div>
+                </template>
+                <template v-if="session.isSpectator">{{
+                  player.name + (role.players.length > index + 1 ? "," : "")
+                }}</template>
+              </small>
             </span>
           </span>
-          <span class="reminder" v-if="role.otherNightReminder">
-            {{ role.otherNightReminder }}
-          </span>
+          <span
+            class="reminder"
+            v-if="role.otherNightReminder"
+            v-html="formatNightReminder(role.otherNightReminder)"
+          />
         </li>
       </ul>
     </div>
@@ -100,77 +124,222 @@
 
 <script>
 import Modal from "./Modal";
-import { mapMutations, mapState } from "vuex";
+import { mapGetters, mapMutations, mapState } from "vuex";
 
 export default {
   components: {
-    Modal
+    Modal,
   },
   computed: {
-    rolesFirstNight: function() {
+    rolesFirstNight: function () {
       const rolesFirstNight = [];
+      // add dusk and dawn to first night order sheet
+      const duskIndex = this.edition.firstNight
+        ? this.edition.firstNight.indexOf("dusk") + 1
+        : this.getFirstNightOrder("dusk");
+      const dawnIndex = this.edition.firstNight
+        ? this.edition.firstNight.indexOf("dawn") + 1
+        : this.getFirstNightOrder("dawn");
+      if (duskIndex > 0) {
+        rolesFirstNight.push({
+          id: "dusk",
+          name: "Dusk",
+          firstNight: duskIndex,
+          firstNightReminder: "Start the Night Phase.",
+          players: [],
+        });
+      }
+      if (dawnIndex > 0) {
+        rolesFirstNight.push({
+          id: "dawn",
+          name: "Dawn",
+          firstNight: dawnIndex,
+          firstNightReminder: "Wait a few seconds. End the Night Phase.",
+          players: [],
+        });
+      }
       // add minion / demon infos to night order sheet
       if (this.players.length > 6) {
-        rolesFirstNight.push(
-          {
-            id: "evil",
+        const minionIndex = this.edition.firstNight
+          ? this.edition.firstNight.indexOf("minioninfo") + 1
+          : this.getFirstNightOrder("minioninfo");
+        const demonIndex = this.edition.firstNight
+          ? this.edition.firstNight.indexOf("demoninfo") + 1
+          : this.getFirstNightOrder("demoninfo");
+        if (minionIndex > 0) {
+          rolesFirstNight.push({
+            id: "minioninfo",
             name: "Minion info",
-            firstNight: 5,
+            firstNight: minionIndex,
             team: "minion",
-            players: this.players.filter(p => p.role.team === "minion"),
+            players: this.players.filter((p) => p.role.team === "minion"),
             firstNightReminder:
-              "• If more than one Minion, they all make eye contact with each other. " +
-              "• Show the “This is the Demon” card. Point to the Demon."
-          },
-          {
-            id: "evil",
+              "If there are 7 or more players, wake all Minions: Show the *THIS IS THE DEMON* token. Point to the Demon. Show the *THESE ARE YOUR MINIONS* token. Point to the other Minions.",
+          });
+        }
+        if (demonIndex > 0) {
+          rolesFirstNight.push({
+            id: "demoninfo",
             name: "Demon info & bluffs",
-            firstNight: 8,
+            firstNight: demonIndex,
             team: "demon",
-            players: this.players.filter(p => p.role.team === "demon"),
+            players: this.players.filter((p) => p.role.team === "demon"),
             firstNightReminder:
-              "• Show the “These are your minions” card. Point to each Minion. " +
-              "• Show the “These characters are not in play” card. Show 3 character tokens of good " +
-              "characters not in play."
-          }
-        );
+              "If there are 7 or more players, wake the Demon: Show the *THESE ARE YOUR MINIONS* token. Point to all Minions. Show the *THESE CHARACTERS ARE NOT IN PLAY* token. Show 3 not-in-play good character tokens.",
+          });
+        }
       }
-      this.roles.forEach(role => {
-        const players = this.players.filter(p => p.role.id === role.id);
-        if (role.firstNight && (role.team !== "traveler" || players.length)) {
+      const adjustedRoles = new Map(this.roles);
+      adjustedRoles.forEach((role) => {
+        if (this.edition.firstNight) {
+          const newFirstNight = this.edition.firstNight.indexOf(role.id) + 1;
+          role = Object.assign({}, role, { firstNight: newFirstNight });
+        }
+        const players = this.players.filter((p) => p.role.id === role.id);
+        if (role.firstNight && (role.team !== "traveller" || players.length)) {
           rolesFirstNight.push(Object.assign({ players }, role));
         }
       });
-      this.fabled
-        .filter(({ firstNight }) => firstNight)
-        .forEach(fabled => {
-          rolesFirstNight.push(Object.assign({ players: [] }, fabled));
+      this.otherTravellers.forEach((role) => {
+        const players = this.players.filter((p) => p.role.id === role.id);
+        if (role.firstNight && players.length) {
+          const newFirstNight = this.edition.firstNight
+            ? this.edition.firstNight.indexOf("dusk") + 1.2
+            : role.firstNight;
+          rolesFirstNight.push(
+            Object.assign({ players }, role, { firstNight: newFirstNight }),
+          );
+        }
+      });
+      this.npcs
+        .filter(
+          (npc) =>
+            npc.firstNight ||
+            (this.edition.firstNight &&
+              this.edition.firstNight.includes(npc.id)),
+        )
+        .forEach((npc) => {
+          const newFirstNight = this.edition.firstNight
+            ? this.edition.firstNight.includes(npc.id)
+              ? this.edition.firstNight.indexOf(npc.id) + 1
+              : this.edition.firstNight.indexOf("dusk") + 1.1
+            : npc.firstNight;
+          rolesFirstNight.push(
+            Object.assign({ players: [] }, npc, { firstNight: newFirstNight }),
+          );
         });
       rolesFirstNight.sort((a, b) => a.firstNight - b.firstNight);
       return rolesFirstNight;
     },
-    rolesOtherNight: function() {
+    rolesOtherNight: function () {
       const rolesOtherNight = [];
-      this.roles.forEach(role => {
-        const players = this.players.filter(p => p.role.id === role.id);
-        if (role.otherNight && (role.team !== "traveler" || players.length)) {
+      // add dusk and dawn to other night order sheet
+      const duskIndex = this.edition.otherNight
+        ? this.edition.otherNight.indexOf("dusk") + 1
+        : this.getOtherNightOrder("dusk");
+      const dawnIndex = this.edition.otherNight
+        ? this.edition.otherNight.indexOf("dawn") + 1
+        : this.getOtherNightOrder("dawn");
+      if (duskIndex > 0) {
+        rolesOtherNight.push({
+          id: "dusk",
+          name: "Dusk",
+          otherNight: duskIndex,
+          otherNightReminder: "Start the Night Phase.",
+          players: [],
+        });
+      }
+      if (dawnIndex > 0) {
+        rolesOtherNight.push({
+          id: "dawn",
+          name: "Dawn",
+          otherNight: dawnIndex,
+          otherNightReminder: "Wait for a few seconds. End the Night Phase.",
+          players: [],
+        });
+      }
+      const adjustedRoles = new Map(this.roles);
+      adjustedRoles.forEach((role) => {
+        if (this.edition.otherNight) {
+          const newOtherNight = this.edition.otherNight.indexOf(role.id) + 1;
+          role = Object.assign({}, role, { otherNight: newOtherNight });
+        }
+        const players = this.players.filter((p) => p.role.id === role.id);
+        if (role.otherNight && (role.team !== "traveller" || players.length)) {
           rolesOtherNight.push(Object.assign({ players }, role));
         }
       });
-      this.fabled
-        .filter(({ otherNight }) => otherNight)
-        .forEach(fabled => {
-          rolesOtherNight.push(Object.assign({ players: [] }, fabled));
+      this.otherTravellers.forEach((role) => {
+        const players = this.players.filter((p) => p.role.id === role.id);
+        if (role.otherNight && players.length) {
+          const newOtherNight = this.edition.otherNight
+            ? this.edition.otherNight.indexOf("dusk") + 1.2
+            : role.otherNight;
+          rolesOtherNight.push(
+            Object.assign({ players }, role, { otherNight: newOtherNight }),
+          );
+        }
+      });
+      this.npcs
+        .filter(
+          (npc) =>
+            npc.otherNight ||
+            (this.edition.otherNight &&
+              this.edition.otherNight.includes(npc.id)),
+        )
+        .forEach((npc) => {
+          const newOtherNight = this.edition.otherNight
+            ? this.edition.otherNight.includes(npc.id)
+              ? this.edition.otherNight.indexOf(npc.id) + 1
+              : this.edition.otherNight.indexOf("dusk") + 1.1
+            : npc.otherNight;
+          rolesOtherNight.push(
+            Object.assign({ players: [] }, npc, { otherNight: newOtherNight }),
+          );
         });
       rolesOtherNight.sort((a, b) => a.otherNight - b.otherNight);
       return rolesOtherNight;
     },
-    ...mapState(["roles", "modals", "edition", "grimoire"]),
-    ...mapState("players", ["players", "fabled"])
+    ...mapGetters(["getImage", "getFirstNightOrder", "getOtherNightOrder"]),
+    ...mapState([
+      "roles",
+      "otherTravellers",
+      "modals",
+      "edition",
+      "grimoire",
+      "session",
+      "npcs",
+    ]),
+    ...mapState("players", ["players"]),
   },
   methods: {
-    ...mapMutations(["toggleModal"])
-  }
+    getNightOrderImage(role) {
+      if (
+        role.id === "dusk" ||
+        role.id === "dawn" ||
+        role.id === "minioninfo" ||
+        role.id === "demoninfo"
+      ) {
+        return require(`../../assets/${role.id}.webp`);
+      }
+      return this.getImage(role, 0);
+    },
+    formatNightReminder(text) {
+      return text
+        .replace(/\*(.*?)\*/g, "<b>$1</b>")
+        .replace(/:reminder:/g, '<i class="reminder-token"></i>');
+    },
+    setResponded(player, roleId) {
+      const hasResponded = { ...player.hasResponded };
+      hasResponded[roleId] = !hasResponded[roleId];
+      this.$store.commit("players/update", {
+        player: player,
+        property: "hasResponded",
+        value: hasResponded,
+      });
+    },
+    ...mapMutations(["toggleModal"]),
+  },
 };
 </script>
 
@@ -187,11 +356,19 @@ export default {
   }
 }
 
+@media (orientation: portrait) {
+  .toggle {
+    width: 20px;
+    height: 15px;
+  }
+}
+
 h3 {
   margin: 0 40px;
   svg {
     vertical-align: middle;
   }
+  line-height: 90%;
 }
 
 h4 {
@@ -214,11 +391,23 @@ h4 {
   }
 }
 
+.storyteller small {
+  display: block;
+}
+
 .fabled {
   .name {
     background: linear-gradient(90deg, $fabled, transparent 35%);
     .night .other & {
       background: linear-gradient(-90deg, $fabled, transparent 35%);
+    }
+  }
+}
+.loric {
+  .name {
+    background: linear-gradient(90deg, $loric, transparent 35%);
+    .night .other & {
+      background: linear-gradient(-90deg, $loric, transparent 35%);
     }
   }
 }
@@ -260,13 +449,14 @@ ul {
     width: 100%;
     margin-bottom: 3px;
     .icon {
-      width: 6vh;
-      background-size: cover;
-      background-position: 0 0;
+      width: 5vh;
+      background-size: 100%;
+      background-position: 50%;
+      background-repeat: no-repeat;
       flex-grow: 0;
       flex-shrink: 0;
       text-align: center;
-      margin: 0 2px;
+      margin: -7px 2px -10px;
       &:after {
         content: " ";
         display: block;
@@ -289,12 +479,16 @@ ul {
           text-decoration: line-through;
         }
       }
+      @media (orientation: portrait) {
+        font-size: 16px;
+        line-height: 16px;
+      }
     }
     .reminder {
       position: fixed;
       padding: 5px 10px;
       left: 50%;
-      bottom: 10%;
+      bottom: 0;
       width: 500px;
       z-index: 25;
       background: rgba(0, 0, 0, 0.75);
@@ -306,6 +500,17 @@ ul {
       opacity: 0;
       transition: opacity 200ms ease-in-out;
       margin-left: -250px;
+      :deep(.reminder-token) {
+        display: inline-block;
+        vertical-align: middle;
+        height: 20px;
+        width: 20px;
+        border: 1px solid black;
+        border-radius: 50%;
+        top: -2px;
+        background: url("../../assets/reminder.webp") no-repeat 50%;
+        background-size: 100%;
+      }
     }
     &:hover .reminder {
       opacity: 1;
@@ -346,6 +551,11 @@ ul {
     padding: 5px 10px;
     border-radius: 0;
     text-align: center;
+
+    @media (orientation: portrait) {
+      font-size: 16px;
+      line-height: 16px;
+    }
   }
   .name {
     flex-grow: 1;

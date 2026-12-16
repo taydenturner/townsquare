@@ -28,43 +28,70 @@ import { mapMutations, mapState } from "vuex";
 
 export default {
   components: {
-    Modal
+    Modal,
   },
   computed: {
-    gamestate: function() {
+    gamestate: function () {
+      function cleanRoles(roles) {
+        return roles.map((role) => {
+          if (role.isCustom) {
+            const cleanedRole = { ...role };
+            delete cleanedRole.isCustom;
+            delete cleanedRole.selected;
+            delete cleanedRole.imageAlt;
+            delete cleanedRole.firstNightInEdition;
+            delete cleanedRole.otherNightInEdition;
+            if (cleanedRole.jinxes) {
+              cleanedRole.jinxes = [...cleanedRole.jinxes].map(
+                ([id, reason]) => ({ id, reason }),
+              );
+            }
+            return cleanedRole;
+          } else {
+            return { id: role.id };
+          }
+        });
+      }
+
       return JSON.stringify({
-        bluffs: this.players.bluffs.map(({ id }) => id),
+        bluffs: this.bluffs.map(({ id }) => id),
         edition: this.edition.isOfficial
           ? { id: this.edition.id }
           : this.edition,
         roles: this.edition.isOfficial
           ? ""
-          : this.$store.getters.customRolesStripped,
-        fabled: this.players.fabled.map(fabled =>
-          fabled.isCustom ? fabled : { id: fabled.id }
-        ),
-        players: this.players.players.map(player => ({
+          : cleanRoles([...this.roles.values()]),
+        npcs: cleanRoles(this.npcs),
+        players: this.players.players.map((player) => ({
           ...player,
-          role: player.role.id || {}
-        }))
+          role: player.role.id || {},
+        })),
       });
     },
-    ...mapState(["modals", "players", "edition", "roles", "session"])
+    ...mapState([
+      "modals",
+      "players",
+      "edition",
+      "roles",
+      "session",
+      "npcs",
+      "bluffs",
+    ]),
   },
   data() {
     return {
-      input: ""
+      input: "",
     };
   },
   methods: {
-    copy: function() {
+    copy: function () {
       navigator.clipboard.writeText(this.input || this.gamestate);
     },
-    load: function() {
+    load: function () {
       if (this.session.isSpectator) return;
       try {
         const data = JSON.parse(this.input || this.gamestate);
-        const { bluffs, edition, roles, fabled, players } = data;
+        const { bluffs, edition, roles, npcs, players } = data;
         if (roles) {
           this.$store.commit("setCustomRoles", roles);
         }
@@ -73,32 +100,32 @@ export default {
         }
         if (bluffs.length) {
           bluffs.forEach((role, index) => {
-            this.$store.commit("players/setBluff", {
+            this.$store.commit("setBluff", {
               index,
-              role: this.$store.state.roles.get(role) || {}
+              role: this.$store.state.roles.get(role) || {},
             });
           });
         }
-        if (fabled) {
-          this.$store.commit("players/setFabled", {
-            fabled: fabled.map(
-              f =>
-                this.$store.state.fabled.get(f) ||
-                this.$store.state.fabled.get(f.id) ||
-                f
-            )
+        if (npcs) {
+          this.$store.commit("setNpcs", {
+            npcs: npcs.map(
+              (f) =>
+                this.$store.state.otherNpcs.get(f) ||
+                this.$store.state.otherNpcs.get(f.id) ||
+                f,
+            ),
           });
         }
         if (players) {
           this.$store.commit(
             "players/set",
-            players.map(player => ({
+            players.map((player) => ({
               ...player,
               role:
                 this.$store.state.roles.get(player.role) ||
                 this.$store.getters.rolesJSONbyId.get(player.role) ||
-                {}
-            }))
+                {},
+            })),
           );
         }
         this.toggleModal("gameState");
@@ -106,8 +133,8 @@ export default {
         alert("Unable to parse JSON: " + e);
       }
     },
-    ...mapMutations(["toggleModal"])
-  }
+    ...mapMutations(["toggleModal"]),
+  },
 };
 </script>
 
@@ -115,6 +142,7 @@ export default {
 @import "../../vars.scss";
 
 h3 {
+  text-align: center;
   margin: 0 40px;
 }
 

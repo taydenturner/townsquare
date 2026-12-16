@@ -2,15 +2,18 @@
   <div
     id="app"
     @keyup="keyup"
+    @keyup.space="space"
     tabindex="-1"
     :class="{
       night: grimoire.isNight,
-      static: grimoire.isStatic
+      static: grimoire.isStatic,
     }"
     :style="{
       backgroundImage: grimoire.background
         ? `url('${grimoire.background}')`
-        : ''
+        : edition.background && grimoire.isImageOptIn
+          ? `url('${edition.background}')`
+          : '',
     }"
   >
     <video
@@ -24,12 +27,12 @@
     <transition name="blur">
       <Intro v-if="!players.length"></Intro>
       <TownInfo v-if="players.length && !session.nomination"></TownInfo>
-      <Vote v-if="session.nomination"></Vote>
+      <Vote v-if="session.nomination" ref="vote"></Vote>
     </transition>
     <TownSquare></TownSquare>
     <Menu ref="menu"></Menu>
     <EditionModal />
-    <FabledModal />
+    <NpcModal />
     <RolesModal />
     <ReferenceModal />
     <NightOrderModal />
@@ -53,7 +56,7 @@ import ReferenceModal from "./components/modals/ReferenceModal";
 import Vote from "./components/Vote";
 import Gradients from "./components/Gradients";
 import NightOrderModal from "./components/modals/NightOrderModal";
-import FabledModal from "@/components/modals/FabledModal";
+import NpcModal from "@/components/modals/NpcModal";
 import VoteHistoryModal from "@/components/modals/VoteHistoryModal";
 import GameStateModal from "@/components/modals/GameStateModal";
 
@@ -61,7 +64,7 @@ export default {
   components: {
     GameStateModal,
     VoteHistoryModal,
-    FabledModal,
+    NpcModal,
     NightOrderModal,
     Vote,
     ReferenceModal,
@@ -71,15 +74,15 @@ export default {
     Menu,
     EditionModal,
     RolesModal,
-    Gradients
+    Gradients,
   },
   computed: {
-    ...mapState(["grimoire", "session"]),
-    ...mapState("players", ["players"])
+    ...mapState(["edition", "grimoire", "session"]),
+    ...mapState("players", ["players"]),
   },
   data() {
     return {
-      version
+      version,
     };
   },
   methods: {
@@ -123,9 +126,33 @@ export default {
           break;
         case "escape":
           this.$store.commit("toggleModal");
+          break;
+        case "arrowup":
+          if (this.session.nomination) {
+            this.$refs.vote.vote(true);
+          }
+          break;
+        case "arrowdown":
+          if (this.session.nomination) {
+            this.$refs.vote.vote(false);
+          }
+          break;
       }
-    }
-  }
+    },
+    space() {
+      const player = this.players.find((p) => p.id === this.session.playerId);
+      if (
+        !player ||
+        (this.session.isSpectator && player.id !== this.session.playerId)
+      )
+        return;
+      this.$store.commit("players/update", {
+        player,
+        property: "handRaised",
+        value: !player.handRaised,
+      });
+    },
+  },
 };
 </script>
 
@@ -135,7 +162,8 @@ export default {
 @font-face {
   font-family: "Papyrus";
   src: url("assets/fonts/papyrus.eot"); /* IE9*/
-  src: url("assets/fonts/papyrus.eot?#iefix") format("embedded-opentype"),
+  src:
+    url("assets/fonts/papyrus.eot?#iefix") format("embedded-opentype"),
     /* IE6-IE8 */ url("assets/fonts/papyrus.woff2") format("woff2"),
     /* chrome firefox */ url("assets/fonts/papyrus.woff") format("woff"),
     /* chrome firefox */ url("assets/fonts/papyrus.ttf") format("truetype"),
@@ -153,7 +181,7 @@ html,
 body {
   font-size: 1.2em;
   line-height: 1.4;
-  background: url("assets/background.jpg") center center;
+  background: url("assets/background.webp") center center;
   background-size: cover;
   color: white;
   height: 100%;
@@ -170,6 +198,7 @@ body {
 * {
   box-sizing: border-box;
   position: relative;
+  user-select: none;
 }
 
 a {
@@ -258,13 +287,12 @@ ul {
   padding: 0;
   border: solid 0.125em transparent;
   border-radius: 15px;
-  box-shadow: inset 0 1px 1px #9c9c9c, 0 0 10px #000;
-  background: radial-gradient(
-        at 0 -15%,
-        rgba(#fff, 0.07) 70%,
-        rgba(#fff, 0) 71%
-      )
-      0 0/ 80% 90% no-repeat content-box,
+  box-shadow:
+    inset 0 1px 1px #9c9c9c,
+    0 0 10px #000;
+  background:
+    radial-gradient(at 0 -15%, rgba(#fff, 0.07) 70%, rgba(#fff, 0) 71%) 0 0/ 80%
+      90% no-repeat content-box,
     linear-gradient(#4e4e4e, #040404) content-box,
     linear-gradient(#292929, #010101) border-box;
   color: white;
@@ -291,7 +319,8 @@ ul {
     height: 10px;
   }
   &.townsfolk {
-    background: radial-gradient(
+    background:
+      radial-gradient(
           at 0 -15%,
           rgba(255, 255, 255, 0.07) 70%,
           rgba(255, 255, 255, 0) 71%
@@ -299,13 +328,16 @@ ul {
         0 0/80% 90% no-repeat content-box,
       linear-gradient(#0031ad, rgba(5, 0, 0, 0.22)) content-box,
       linear-gradient(#292929, #001142) border-box;
-    box-shadow: inset 0 1px 1px #002c9c, 0 0 10px #000;
+    box-shadow:
+      inset 0 1px 1px #002c9c,
+      0 0 10px #000;
     &:hover:not(.disabled) {
       color: #008cf7;
     }
   }
   &.demon {
-    background: radial-gradient(
+    background:
+      radial-gradient(
           at 0 -15%,
           rgba(255, 255, 255, 0.07) 70%,
           rgba(255, 255, 255, 0) 71%
@@ -313,7 +345,9 @@ ul {
         0 0/80% 90% no-repeat content-box,
       linear-gradient(#ad0000, rgba(5, 0, 0, 0.22)) content-box,
       linear-gradient(#292929, #420000) border-box;
-    box-shadow: inset 0 1px 1px #9c0000, 0 0 10px #000;
+    box-shadow:
+      inset 0 1px 1px #9c0000,
+      0 0 10px #000;
   }
 }
 
@@ -348,7 +382,7 @@ video#background {
     width: 100%;
     padding-right: 2000px;
     height: 100%;
-    background: url("assets/clouds.png") repeat;
+    background: url("assets/clouds.webp") repeat;
     background-size: 2000px auto;
     animation: move-background 120s linear infinite;
     opacity: 0.3;

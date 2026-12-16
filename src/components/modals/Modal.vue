@@ -31,16 +31,16 @@
 
 <script>
 export default {
-  data: function() {
+  data: function () {
     return {
-      isMaximized: false
+      isMaximized: false,
     };
   },
   methods: {
     close() {
       this.$emit("close");
-    }
-  }
+    },
+  },
 };
 </script>
 
@@ -68,16 +68,29 @@ export default {
   max-height: 80%;
   max-width: 80%;
 
+  @media (orientation: portrait) {
+    max-width: 90%;
+    max-height: 100%;
+  }
+
   .vote-history &,
   .night-reference &,
   .characters & {
     overflow-y: auto;
   }
 
+  .role & {
+    max-height: 100%;
+  }
+
   .roles &,
   .characters & {
     max-height: 100%;
     max-width: 60%;
+
+    @media (orientation: portrait) {
+      max-width: 90%;
+    }
   }
 
   ul {
@@ -104,11 +117,35 @@ export default {
         color: red;
       }
     }
+
+    @media (orientation: portrait) {
+      top: 15px;
+      right: 5px;
+      > .top-right-button {
+        width: 25px;
+        height: 15px;
+      }
+    }
   }
 
   > .slot {
     max-height: 100%;
     position: initial;
+
+    @media (orientation: portrait) {
+      ul.heading {
+        grid-template-columns: min-content 1fr;
+        justify-items: left;
+      }
+      h3 {
+        text-align: left;
+        text-wrap: wrap;
+        padding-bottom: 5px;
+        padding-right: 25px;
+        font-size: 16px;
+        line-height: 15px;
+      }
+    }
   }
 }
 
@@ -127,6 +164,11 @@ export default {
   .characters & {
     max-width: 100%;
     padding: 10px;
+  }
+  .role &,
+  .roles & {
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 }
 

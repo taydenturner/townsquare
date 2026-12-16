@@ -34,13 +34,17 @@ const faIcons = [
   "Question",
   "Random",
   "RedoAlt",
+  "Search",
   "SearchMinus",
   "SearchPlus",
+  "Seedling",
+  "SignLanguage",
   "Skull",
   "Square",
   "TheaterMasks",
   "Times",
   "TimesCircle",
+  "Tools",
   "TrashAlt",
   "Undo",
   "User",
@@ -52,17 +56,18 @@ const faIcons = [
   "VolumeMute",
   "VoteYea",
   "WindowMaximize",
-  "WindowMinimize"
+  "WindowMinimize",
+  "YinYang",
 ];
 const fabIcons = ["Github", "Discord"];
 library.add(
-  ...faIcons.map(i => fas["fa" + i]),
-  ...fabIcons.map(i => fab["fa" + i])
+  ...faIcons.map((i) => fas["fa" + i]),
+  ...fabIcons.map((i) => fab["fa" + i]),
 );
 Vue.component("font-awesome-icon", FontAwesomeIcon);
 Vue.config.productionTip = false;
 
 new Vue({
-  render: h => h(App),
-  store
+  render: (h) => h(App),
+  store,
 }).$mount("#app");

@@ -1,23 +1,32 @@
 <template>
   <Modal
     class="roles"
-    v-if="modals.roles && nonTravelers >= 5"
+    v-if="modals.roles && nonTravellers >= 5"
     @close="toggleModal('roles')"
   >
-    <h3>Select the characters for {{ nonTravelers }} players:</h3>
+    <h3>Select the characters for {{ nonTravellers }} players:</h3>
     <ul class="tokens" v-for="(teamRoles, team) in roleSelection" :key="team">
       <li class="count" :class="[team]">
         {{ teamRoles.reduce((a, { selected }) => a + selected, 0) }} /
-        {{ game[nonTravelers - 5][team] }}
+        {{ game[nonTravellers - 5][team] }}
       </li>
       <li
         v-for="role in teamRoles"
-        :class="[role.team, role.selected ? 'selected' : '']"
+        :class="[
+          {
+            selected: role.selected,
+            disabled: isDisabled(role),
+          },
+          role.team,
+        ]"
         :key="role.id"
         @click="role.selected = role.selected ? 0 : 1"
       >
         <Token :role="role" />
-        <font-awesome-icon icon="exclamation-triangle" v-if="role.setup" />
+        <font-awesome-icon
+          icon="exclamation-triangle"
+          v-if="role.setup || isDisabled(role)"
+        />
         <div class="buttons" v-if="allowMultiple">
           <font-awesome-icon
             icon="minus-circle"
@@ -28,32 +37,66 @@
         </div>
       </li>
     </ul>
-    <div class="warning" v-if="hasSelectedSetupRoles">
-      <font-awesome-icon icon="exclamation-triangle" />
-      <span>
-        Warning: there are characters selected that modify the game setup! The
-        randomizer does not account for these characters.
-      </span>
-    </div>
     <label class="multiple" :class="{ checked: allowMultiple }">
       <font-awesome-icon :icon="allowMultiple ? 'check-square' : 'square'" />
       <input type="checkbox" name="allow-multiple" v-model="allowMultiple" />
       Allow duplicate characters
     </label>
-    <div class="button-group">
-      <div
-        class="button"
-        @click="assignRoles"
-        :class="{
-          disabled: selectedRoles > nonTravelers || !selectedRoles
-        }"
-      >
-        <font-awesome-icon icon="people-arrows" />
-        Assign {{ selectedRoles }} characters randomly
+    <div class="bottom">
+      <div class="button-group">
+        <div
+          class="button"
+          v-if="isGardenerOrTorActive || grimoire.isMockAssignmentsAllowed"
+          @click="assignRoles"
+          :class="{
+            disabled:
+              selectedRoles !== nonTravellers ||
+              !selectedRoles ||
+              isIllegalTokenSelected,
+          }"
+        >
+          <font-awesome-icon
+            :icon="isGardenerOrTorActive ? 'theater-masks' : 'search'"
+          />
+          {{
+            isGardenerOrTorActive
+              ? "Assign " + selectedRoles + " characters randomly"
+              : "Mock assignment"
+          }}
+        </div>
+        <div
+          class="button"
+          v-if="!isGardenerOrTorActive"
+          @click="assignAndSendRoles"
+          :class="{
+            disabled:
+              selectedRoles !== nonTravellers ||
+              !selectedRoles ||
+              isIllegalTokenSelected,
+          }"
+        >
+          <font-awesome-icon icon="people-arrows" />
+          Pass out {{ selectedRoles }} characters randomly
+        </div>
+        <div class="button" @click="selectRandomRoles">
+          <font-awesome-icon icon="random" />
+          Shuffle characters
+        </div>
       </div>
-      <div class="button" @click="selectRandomRoles">
-        <font-awesome-icon icon="random" />
-        Shuffle characters
+      <div class="illegal warning" v-if="isIllegalTokenSelected">
+        <font-awesome-icon icon="exclamation-triangle" />
+        <span>
+          Warning: there are characters selected cannot be sent to players! You
+          will not be able to distribute characters until these characters are
+          removed.
+        </span>
+      </div>
+      <div class="setup warning" v-if="hasSelectedSetupRoles">
+        <font-awesome-icon icon="exclamation-triangle" />
+        <span>
+          Warning: there are characters selected that modify the game setup! The
+          randomizer does not account for these characters.
+        </span>
       </div>
     </div>
   </Modal>
@@ -61,57 +104,65 @@
 
 <script>
 import Modal from "./Modal";
-import gameJSON from "./../../game";
+import gameJSON from "./../../counts.json";
 import Token from "./../Token";
 import { mapGetters, mapMutations, mapState } from "vuex";
 
-const randomElement = arr => arr[Math.floor(Math.random() * arr.length)];
+const randomElement = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
 export default {
   components: {
     Token,
-    Modal
+    Modal,
   },
-  data: function() {
+  data: function () {
     return {
       roleSelection: {},
       game: gameJSON,
-      allowMultiple: false
+      allowMultiple: false,
     };
   },
   computed: {
-    selectedRoles: function() {
+    selectedRoles: function () {
       return Object.values(this.roleSelection)
-        .map(roles => roles.reduce((a, { selected }) => a + selected, 0))
+        .map((roles) => roles.reduce((a, { selected }) => a + selected, 0))
         .reduce((a, b) => a + b, 0);
     },
-    hasSelectedSetupRoles: function() {
-      return Object.values(this.roleSelection).some(roles =>
-        roles.some(role => role.selected && role.setup)
+    hasSelectedSetupRoles: function () {
+      return Object.values(this.roleSelection).some((roles) =>
+        roles.some((role) => role.selected && role.setup),
       );
     },
-    ...mapState(["roles", "modals"]),
+    isGardenerOrTorActive: function () {
+      return this.npcs.some((npc) => npc.id === "gardener" || npc.id === "tor");
+    },
+    isIllegalTokenSelected: function () {
+      return Object.values(this.roleSelection).some((roles) =>
+        roles.some((role) => role.selected && this.isDisabled(role)),
+      );
+    },
+    ...mapState(["grimoire", "roles", "npcs", "modals"]),
     ...mapState("players", ["players"]),
-    ...mapGetters({ nonTravelers: "players/nonTravelers" })
+    ...mapGetters({ nonTravellers: "players/nonTravellers" }),
   },
   methods: {
     selectRandomRoles() {
       this.roleSelection = {};
-      this.roles.forEach(role => {
+      this.roles.forEach((role) => {
         if (!this.roleSelection[role.team]) {
           this.$set(this.roleSelection, role.team, []);
         }
         this.roleSelection[role.team].push(role);
         this.$set(role, "selected", 0);
       });
-      delete this.roleSelection["traveler"];
-      const playerCount = Math.max(5, this.nonTravelers);
+      delete this.roleSelection["traveller"];
+      const playerCount = Math.max(5, this.nonTravellers);
       const composition = this.game[playerCount - 5];
-      Object.keys(composition).forEach(team => {
+      Object.keys(composition).forEach((team) => {
         for (let x = 0; x < composition[team]; x++) {
           if (this.roleSelection[team]) {
             const available = this.roleSelection[team].filter(
-              role => !role.selected
+              (role) => !role.selected,
             );
             if (available.length) {
               randomElement(available).selected = 1;
@@ -121,35 +172,70 @@ export default {
       });
     },
     assignRoles() {
-      if (this.selectedRoles <= this.nonTravelers && this.selectedRoles) {
-        // generate list of selected roles and randomize it
-        const roles = Object.values(this.roleSelection)
-          .map(roles =>
-            roles
-              // duplicate roles selected more than once and filter unselected
-              .reduce((a, r) => [...a, ...Array(r.selected).fill(r)], [])
-          )
-          // flatten into a single array
-          .reduce((a, b) => [...a, ...b], [])
-          .map(a => [Math.random(), a])
-          .sort((a, b) => a[0] - b[0])
-          .map(a => a[1]);
-        this.players.forEach(player => {
-          if (player.role.team !== "traveler" && roles.length) {
-            const value = roles.pop();
-            this.$store.commit("players/update", {
-              player,
-              property: "role",
-              value
-            });
-          }
-        });
-        this.$store.commit("toggleModal", "roles");
+      if (
+        this.selectedRoles !== this.nonTravellers ||
+        !this.selectedRoles ||
+        this.isIllegalTokenSelected
+      ) {
+        return;
       }
+      // generate list of selected roles and randomize it
+      const roles = Object.values(this.roleSelection)
+        .map((roles) =>
+          roles
+            // duplicate roles selected more than once and filter unselected
+            .reduce((a, r) => [...a, ...Array(r.selected).fill(r)], []),
+        )
+        // flatten into a single array
+        .reduce((a, b) => [...a, ...b], [])
+        .map((a) => [Math.random(), a])
+        .sort((a, b) => a[0] - b[0])
+        .map((a) => a[1]);
+      this.players.forEach((player) => {
+        if (player.role.team !== "traveller" && roles.length) {
+          const value = roles.pop();
+          this.$store.commit("players/update", {
+            player,
+            property: "role",
+            value,
+          });
+        }
+      });
+      this.$store.commit("toggleModal", "roles");
     },
-    ...mapMutations(["toggleModal"])
+    assignAndSendRoles() {
+      if (
+        this.selectedRoles !== this.nonTravellers ||
+        !this.selectedRoles ||
+        this.isIllegalTokenSelected
+      ) {
+        return;
+      }
+      const popup = this.players.some((player) => !player.connected)
+        ? "WARNING: Some players have not yet taken their seats. Are you sure you want to assign and distribute characters?"
+        : "Do you want to assign and distribute characters to all players?";
+      if (!confirm(popup)) return;
+      this.assignRoles();
+      this.$store.commit("session/distributeRoles", true);
+      setTimeout(
+        (() => {
+          this.$store.commit("session/distributeRoles", false);
+        }).bind(this),
+        2000,
+      );
+    },
+    isDisabled(role) {
+      return (
+        role.special &&
+        role.special.some(
+          (special) =>
+            special.type === "selection" && special.name === "bag-disabled",
+        )
+      );
+    },
+    ...mapMutations(["toggleModal"]),
   },
-  mounted: function() {
+  mounted: function () {
     if (!Object.keys(this.roleSelection).length) {
       this.selectRandomRoles();
     }
@@ -157,8 +243,8 @@ export default {
   watch: {
     roles() {
       this.selectRandomRoles();
-    }
-  }
+    },
+  },
 };
 </script>
 
@@ -171,10 +257,26 @@ ul.tokens {
     border-radius: 50%;
     width: 5vw;
     margin: 5px;
-    opacity: 0.5;
+    filter: brightness(0.5);
     transition: all 250ms;
+
+    @media (orientation: portrait) {
+      width: 7vh;
+    }
+
+    &.disabled {
+      box-shadow:
+        0 0 10px gray,
+        0 0 10px gray;
+      .token {
+        filter: grayscale(1);
+      }
+      .fa-exclamation-triangle {
+        color: gold;
+      }
+    }
     &.selected {
-      opacity: 1;
+      filter: none;
       .buttons {
         display: flex;
       }
@@ -182,20 +284,30 @@ ul.tokens {
         display: block;
       }
     }
-    &.townsfolk {
-      box-shadow: 0 0 10px $townsfolk, 0 0 10px #004cff;
+    &.townsfolk:not(.disabled) {
+      box-shadow:
+        0 0 10px $townsfolk,
+        0 0 10px #004cff;
     }
-    &.outsider {
-      box-shadow: 0 0 10px $outsider, 0 0 10px $outsider;
+    &.outsider:not(.disabled) {
+      box-shadow:
+        0 0 10px $outsider,
+        0 0 10px $outsider;
     }
-    &.minion {
-      box-shadow: 0 0 10px $minion, 0 0 10px $minion;
+    &.minion:not(.disabled) {
+      box-shadow:
+        0 0 10px $minion,
+        0 0 10px $minion;
     }
-    &.demon {
-      box-shadow: 0 0 10px $demon, 0 0 10px $demon;
+    &.demon:not(.disabled) {
+      box-shadow:
+        0 0 10px $demon,
+        0 0 10px $demon;
     }
-    &.traveler {
-      box-shadow: 0 0 10px $traveler, 0 0 10px $traveler;
+    &.traveller:not(.disabled) {
+      box-shadow:
+        0 0 10px $traveller,
+        0 0 10px $traveller;
     }
     &:hover {
       transform: scale(1.2);
@@ -242,6 +354,11 @@ ul.tokens {
     display: flex;
     align-items: center;
     justify-content: center;
+
+    @media (orientation: portrait) {
+      width: 8%;
+    }
+
     &:after {
       content: " ";
       display: block;
@@ -282,30 +399,41 @@ ul.tokens {
     }
   }
 
-  .warning {
-    color: red;
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
-    z-index: 10;
-    svg {
-      font-size: 150%;
-      vertical-align: middle;
-    }
-    span {
-      display: none;
-      text-align: center;
+  .bottom {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    .warning {
       position: absolute;
-      right: -20px;
-      bottom: 30px;
-      width: 420px;
-      background: rgba(0, 0, 0, 0.75);
-      padding: 5px;
-      border-radius: 10px;
-      border: 2px solid black;
-    }
-    &:hover span {
-      display: block;
+      bottom: 20px;
+      z-index: 10;
+      &.setup {
+        color: red;
+        right: 20px;
+      }
+      &.illegal {
+        color: gold;
+        right: 80px;
+      }
+      svg {
+        font-size: 150%;
+        vertical-align: middle;
+      }
+      span {
+        display: none;
+        text-align: center;
+        position: absolute;
+        right: -20px;
+        bottom: 30px;
+        width: 420px;
+        background: rgba(0, 0, 0, 0.75);
+        padding: 5px;
+        border-radius: 10px;
+        border: 2px solid black;
+      }
+      &:hover span {
+        display: block;
+      }
     }
   }
 }

@@ -10,27 +10,52 @@
       <em>{{ nominee.name }}</em
       >!
       <br />
-      <em class="blue">
-        {{ voters.length }} vote{{ voters.length !== 1 ? "s" : "" }}
-      </em>
-      in favor
-      <em v-if="nominee.role.team !== 'traveler'">
+      <template
+        v-if="
+          !session.isSpectator ||
+          session.isVoteWatchingAllowed ||
+          (!session.isVoteInProgress && session.lockedVote < 1)
+        "
+      >
+        <em class="blue">
+          {{ voteCount }} vote{{ voteCount !== 1 ? "s" : "" }}
+        </em>
+        in favor
+      </template>
+      <template v-else> The vote is secret </template>
+      <em v-if="nominee.role.team !== 'traveller'">
         (majority is {{ Math.ceil(alive / 2) }})
       </em>
       <em v-else>(majority is {{ Math.ceil(players.length / 2) }})</em>
 
       <template v-if="!session.isSpectator">
-        <div v-if="!session.isVoteInProgress && session.lockedVote < 1">
+        <div
+          v-if="!session.isVoteInProgress && session.lockedVote < 1"
+          class="buttons"
+        >
           Time per player:
           <font-awesome-icon
-            @mousedown.prevent="setVotingSpeed(-500)"
+            @mousedown.prevent="setVotingSpeed(-100)"
             icon="minus-circle"
           />
           {{ session.votingSpeed / 1000 }}s
           <font-awesome-icon
-            @mousedown.prevent="setVotingSpeed(500)"
+            @mousedown.prevent="setVotingSpeed(100)"
             icon="plus-circle"
           />
+        </div>
+        <div
+          v-if="
+            isAnySeatEmpty &&
+            !session.isVoteInProgress &&
+            session.lockedVote < 1
+          "
+        >
+          <em>
+            <font-awesome-icon icon="exclamation-triangle" />
+            Some seats are unoccupied
+            <font-awesome-icon icon="exclamation-triangle" />
+          </em>
         </div>
         <div class="button-group">
           <div
@@ -55,19 +80,17 @@
           </template>
           <div class="button demon" @click="finish">Close</div>
         </div>
-        <div class="button-group mark" v-if="nominee.role.team !== 'traveler'">
+        <div class="button-group mark" v-if="nominee.role.team !== 'traveller'">
           <div
             class="button"
             :class="{
-              disabled: session.nomination[1] === session.markedPlayer
+              disabled: session.nomination[1] === session.markedPlayer,
             }"
             @click="setMarked"
           >
             Mark for execution
           </div>
-          <div class="button" @click="removeMarked">
-            Clear mark
-          </div>
+          <div class="button" @click="removeMarked">Clear mark</div>
         </div>
       </template>
       <template v-else-if="canVote">
@@ -77,23 +100,30 @@
         <div class="button-group">
           <div
             class="button townsfolk"
-            @click="vote(false)"
+            @click="vote(0)"
             :class="{ disabled: !currentVote }"
           >
             Hand DOWN
           </div>
           <div
             class="button demon"
-            @click="vote(true)"
-            :class="{ disabled: currentVote }"
+            @click="vote(1)"
+            :class="{ disabled: currentVote === 1 }"
           >
             Hand UP
           </div>
+          <div
+            class="button demon"
+            @click="vote(2)"
+            :class="{ disabled: currentVote === 2 }"
+            v-if="player.hasTwoVotes"
+          >
+            x2
+          </div>
         </div>
       </template>
-      <div v-else-if="!player">
-        Please claim a seat to vote.
-      </div>
+      <div v-else-if="!player">Please claim a seat to vote.</div>
+      <div v-else-if="!player.connected">Please reclaim your seat to vote.</div>
     </div>
     <transition name="blur">
       <div
@@ -122,40 +152,43 @@ export default {
     ...mapState("players", ["players"]),
     ...mapState(["session", "grimoire"]),
     ...mapGetters({ alive: "players/alive" }),
-    nominator: function() {
+    nominator: function () {
       return this.players[this.session.nomination[0]];
     },
-    nominatorStyle: function() {
+    nominatorStyle: function () {
       const players = this.players.length;
       const nomination = this.session.nomination[0];
       return {
         transform: `rotate(${Math.round((nomination / players) * 360)}deg)`,
-        transitionDuration: this.session.votingSpeed - 100 + "ms"
+        transitionDuration: this.session.votingSpeed - 100 + "ms",
       };
     },
-    nominee: function() {
+    nominee: function () {
       return this.players[this.session.nomination[1]];
     },
-    nomineeStyle: function() {
+    nomineeStyle: function () {
       const players = this.players.length;
       const nomination = this.session.nomination[1];
       const lock = this.session.lockedVote;
       const rotation = (360 * (nomination + Math.min(lock, players))) / players;
       return {
         transform: `rotate(${Math.round(rotation)}deg)`,
-        transitionDuration: this.session.votingSpeed - 100 + "ms"
+        transitionDuration: this.session.votingSpeed - 100 + "ms",
       };
     },
-    player: function() {
-      return this.players.find(p => p.id === this.session.playerId);
+    player: function () {
+      return this.players.find((p) => p.id === this.session.playerId);
     },
-    currentVote: function() {
-      const index = this.players.findIndex(p => p.id === this.session.playerId);
-      return index >= 0 ? !!this.session.votes[index] : undefined;
+    currentVote: function () {
+      const index = this.players.findIndex(
+        (p) => p.id === this.session.playerId,
+      );
+      return index >= 0 ? this.session.votes[index] : 0;
     },
-    canVote: function() {
+    canVote: function () {
       if (!this.player) return false;
-      if (this.player.isVoteless && this.nominee.role.team !== "traveler")
+      if (!this.player.connected) return false;
+      if (this.player.isVoteless && this.nominee.role.team !== "traveller")
         return false;
       const session = this.session;
       const players = this.players.length;
@@ -164,26 +197,32 @@ export default {
         (index - 1 + players - session.nomination[1]) % players;
       return indexAdjusted >= session.lockedVote - 1;
     },
-    voters: function() {
+    voteCount: function () {
       const nomination = this.session.nomination[1];
-      const voters = Array(this.players.length)
-        .fill("")
+      const votes = Array(this.players.length)
+        .fill(0)
         .map((x, index) =>
-          this.session.votes[index] ? this.players[index].name : ""
+          this.session.votes[index] === undefined
+            ? 0
+            : this.session.votes[index],
         );
       const reorder = [
-        ...voters.slice(nomination + 1),
-        ...voters.slice(0, nomination + 1)
+        ...votes.slice(nomination + 1),
+        ...votes.slice(0, nomination + 1),
       ];
-      return (this.session.lockedVote
-        ? reorder.slice(0, this.session.lockedVote - 1)
-        : reorder
-      ).filter(n => !!n);
-    }
+      return (
+        this.session.lockedVote
+          ? reorder.slice(0, this.session.lockedVote - 1)
+          : reorder
+      ).reduce((a, b) => a + b, 0);
+    },
+    isAnySeatEmpty: function () {
+      return this.players.some((player) => !player.connected);
+    },
   },
   data() {
     return {
-      voteTimer: null
+      voteTimer: null,
     };
   },
   methods: {
@@ -233,14 +272,16 @@ export default {
     },
     vote(vote) {
       if (!this.canVote) return false;
-      const index = this.players.findIndex(p => p.id === this.session.playerId);
+      const index = this.players.findIndex(
+        (p) => p.id === this.session.playerId,
+      );
       if (index >= 0 && !!this.session.votes[index] !== vote) {
         this.$store.commit("session/voteSync", [index, vote]);
       }
     },
     setVotingSpeed(diff) {
       const speed = Math.round(this.session.votingSpeed + diff);
-      if (speed > 0) {
+      if (speed >= 500 && speed <= 4000) {
         this.$store.commit("session/setVotingSpeed", speed);
       }
     },
@@ -249,8 +290,8 @@ export default {
     },
     removeMarked() {
       this.$store.commit("session/setMarkedPlayer", -1);
-    }
-  }
+    },
+  },
 };
 </script>
 
@@ -265,10 +306,13 @@ export default {
   align-items: center;
   align-content: center;
   justify-content: center;
-  background: url("../assets/demon-head.png") center center no-repeat;
+  background: url("../assets/demon-head.webp") center center no-repeat;
   background-size: auto 75%;
   text-align: center;
-  text-shadow: 0 1px 2px #000000, 0 -1px 2px #000000, 1px 0 2px #000000,
+  text-shadow:
+    0 1px 2px #000000,
+    0 -1px 2px #000000,
+    1px 0 2px #000000,
     -1px 0 2px #000000;
 
   .mark .button {
@@ -292,6 +336,10 @@ export default {
   }
 
   svg {
+    filter: drop-shadow(0 0 1px #000000) drop-shadow(0 0 1px #000000);
+  }
+
+  .buttons svg {
     cursor: pointer;
     &:hover path {
       fill: url(#demon);
@@ -347,11 +395,11 @@ export default {
     filter: drop-shadow(0px 0px 3px #000);
   }
   .nominator:before {
-    background-image: url("../assets/clock-small.png");
+    background-image: url("../assets/clock-small.webp");
     animation: arrow-ccw 1s ease-out;
   }
   .nominee:before {
-    background-image: url("../assets/clock-big.png");
+    background-image: url("../assets/clock-big.webp");
     animation: arrow-cw 1s ease-out;
   }
 }

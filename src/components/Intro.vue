@@ -12,18 +12,20 @@
       session by pressing <b>[J]</b>.<br />
       <div class="footer">
         This project is free and open source and can be found on
-        <a href="https://github.com/bra1n/townsquare" target="_blank">GitHub</a
+        <a href="https://github.com/nicholas-eden/townsquare" target="_blank"
+          >GitHub</a
         >. It is not affiliated with The Pandemonium Institute. "Blood on the
         Clocktower" is a trademark of Steven Medway and The Pandemonium
         Institute.
       </div>
     </div>
+    <img src="../assets/community-created-content.webp" alt="" class="ccc" />
     <a
       class="redirect"
       v-if="language === 'zh-CN'"
       href="https://clocktower.gstonegames.com"
     >
-      <img src="../assets/gstone.png" class="gstone" alt="" />
+      <img src="../assets/gstone.webp" class="gstone" alt="" />
       你想使用中文版魔典吗？
     </a>
   </div>
@@ -35,15 +37,14 @@ import { mapMutations } from "vuex";
 export default {
   data() {
     return {
-      language: window.navigator.userLanguage || window.navigator.language
+      language: window.navigator.userLanguage || window.navigator.language,
     };
   },
-  methods: mapMutations(["toggleMenu"])
+  methods: mapMutations(["toggleMenu"]),
 };
 </script>
 
 <style scoped lang="scss">
-// Intro
 .intro {
   text-align: center;
   width: 50%;
@@ -76,8 +77,7 @@ export default {
     img {
       width: 120px;
       display: block;
-      margin: auto;
-      margin-bottom: 1vh;
+      margin: auto auto 1vh;
     }
   }
 
@@ -91,6 +91,16 @@ export default {
     box-shadow: 0 0 10px black;
     border: 3px solid black;
   }
+
+  img.ccc {
+    position: absolute;
+    top: 100%;
+    width: 25vh;
+    margin-top: 2vh;
+    max-width: 192px;
+    filter: drop-shadow(0 0 10px black);
+  }
+
   .footer {
     font-size: 60%;
     opacity: 0.75;

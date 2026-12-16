@@ -1,13 +1,260 @@
 # Release Notes
 
+### Version 2.22.8
+- Fixed errors when only the firstNight list is provided in the JSON
+- Improved consistency of night order overlay when only one of the firstNight and otherNight lists are provided in the JSON
+
+### Version 2.22.7
+- Updated Magician/Legion and Mathematician jinxes
+
+### Version 2.22.6
+- Made Organ Grinder secret vote timed instead of instantaneous
+- Added question marks on unknown votes for players during Organ Grinder secret vote
+- Made Organ Grinder not revealed to be in play until the vote starts
+- Added message during Organ Grinder secret vote to inform players that the vote is secret
+- Fixed ST clicking players after a vote to change their vote sometimes not working
+- Fixed ST clicking a Banshee player after a vote not being able to remove both votes (would previously just toggle between 1 and 2 votes)
+- Made hand raise button in player menu hidden while a nomination is active, as the hand is hidden regardless and this could easily be confused with the player's voting hand
+
+### Version 2.22.5
+- Added Tor to first night order
+
+### Version 2.22.4
+- Updated character data to match Gardener and Bootlegger changes
+
+### Version 2.22.3
+- Fixed Game State Modal not opening with custom scripts selected
+- Fixed loading scripts sequentially with the same homebrew character(s) in them causing an error
+- Fixed custom reminders behaving like regular reminders on the grimoire
+
+### Version 2.22.2
+- Added Knaves and God of Ug
+- Made the app default to the "Grimoire" view instead of the "Town Square" view when first opened
+- Implemented official "generic" character icons
+- Fixed Bootlegger not automatically being added when a homebrew NPC is the only homebrew on script
+- Fixed empty bluffs not being saved to state when all players are cleared
+- Fixed NPCs showing on the intro screen
+
+### Version 2.22.1
+- Made the Drunk, Marionette, and Lil' Monsta tokens able to be selected again, so that the randomiser may still "choose" these characters, but instead made the bag unable to be sent until these characters are deselected
+
+### Version 2.22.0
+- Migrated to official character art as default (with explicit permission from TPI), with an option to still use the unofficial art if desired
+- Changed all night reminder texts to the official night reminder texts
+- Added the official "Community Created Content" logo to the main page
+- Made the "Clear All" characters button (if used by the ST) also clear characters for all players
+- Made receiving a character as a player also clear all characters
+- Made the Drunk, Marionette, and Lil' Monsta tokens unable to be selected when building a bag
+- Added more "popular custom scripts" from the community
+- Added support for the "background" property from the script meta
+
+### Version 2.21.7
+- Added Ventriloquist
+- Added small warning for STs on the voting screen to inform them if there are some unoccupied seats
+
+### Version 2.21.6
+- Added Pope
+
+### Version 2.21.5
+- Added support for hand-raising (with explicit permission from TPI) using the space bar and from the player menu - the ST may force lower all player hands from the Players tab
+- Moved the "Allow Self-Naming" setting from the Session tab to the Players tab
+
+### Version 2.21.4
+- Added Hindu
+- Fixed Tor appearing at the top of the night order on base-3 scripts
+
+### Version 2.21.3
+- Fixed roles received sound effect not muting when sound effects were muted
+
+### Version 2.21.2
+- Added Zenomancer
+- Added sound effect for players when roles are received
+
+### Version 2.21.1
+- Fixed custom reminders
+- Changed custom reminders to use the default fabled icon instead
+- Fixed night order modal not displaying with NPCs in play
+- Fixed overlapping keys in edition modal
+
+### Version 2.21.0
+- Added the Loric character type, including the Big Wig and Tor
+- Changed the character type of Bootlegger, Gardener and Storm Catcher to Loric
+- Converted all logic using the term "Fabled" in the backend to "NPC"
+- Moved Fabled & Loric into the main nightsheet.json
+- Made characters automatically send to players when they are distributed, unless there is a Gardener or Tor in play
+- Added a "Mock Assignments" feature that can be enabled from the help tab, allowing STs to preview their selected tokens on the grimoire, if they find that helps them verify the setup
+- Added Minion & Demon info icons locally due to changes in the icon repository
+- Made it so a Djinn automatically enters play if a script is loaded with jinxes on it
+- Made it so a Bootlegger automatically enters play if a script is loaded with a Bootlegger rule or homebrew characters on it
+- Made NPCs clear when a new script is loaded
+- Made NPCS not clear when other characters are cleared
+- Adjusted night order logic so the firstNight and otherNight lists from the script meta can include NPCs
+- Made the night order token overlay hidden for players - the night order list can still be accessed with the 'n' key
+- Fixed Damsel first-night reminder text
+- Set self-naming to be allowed by default
+- Added default player name if one is not specified
+- Removed Secret Vote and Voting Twice options from the Vote History screen - they are still accessible in the menu
+- Fixed all players getting kicked from their seats when the ST clears all characters
+- Fixed player names not turning red on hover for players/spectators
+- Fixed Discord link to the Unofficial Discord
+- Added recommended Travellers for Catfishing
+
+### Version 2.20.9
+- Updated jinxes and night order to match official changes
+
+### Version 2.20.8
+- Added more vote time per player intervals (0.5s --> 0.1s)
+
+### Version 2.20.7
+- Added Wraith and Cacklejack
+
+### Version 2.20.6
+- Added Deus ex Fiasco and Princess
+
+### Version 2.20.5
+- Added setup leaf to Hermit
+- Fixed Widow's firstNightReminder to no longer reference a non-existent night card
+
+### Version 2.20.4
+- Added Hermit
+
+### Version 2.20.3
+- Corrected Atheist, Fearmonger, Lord of Typhon, Beggar, Fibbin, Bone Collector, Pit-Hag, Scarlet Woman, & Voudon ability texts to match the official app and existing/upcoming physical tokens
+- Changed Town Square view to hide the alignment of Travellers
+- Added the ability to hide a custom script's title and author following the recent change to the official [JSON Schema](https://github.com/ThePandemoniumInstitute/botc-release/blob/main/script-schema.json)
+- Added support for custom Bootlegger rules, following the recent change to the official [JSON Schema](https://github.com/ThePandemoniumInstitute/botc-release/blob/main/script-schema.json)
+- Disabled the ability to add death shrouds during the night phase to avoid accidental shrouding - players can still be publicly killed during the night by flipping the tokens with 'G'
+- Renamed "Remove All" characters to "Clear All" to disambiguate this menu option with "Remove All" players
+
+### Version 2.20.2
+- Corrected Fool & Bishop ability texts to match the official app and physical game
+- Added missing "About To Die" reminder for the Organ Grinder
+
+### Version 2.20.1
+- Reverted change to hide name and author of script if a custom logo is being used
+- Renamed remaining options that were still labelled "vote watching"
+
+### Version 2.20.0
+- Added opposing alignment functionality for both official and homebrew characters (with explicit permission from TPI)
+- Added menu option for changing a players' alignment - this functionality is only client side and will never be shown to players, even for travellers
+- Reduced player menu font size slightly to accommodate more options
+- Added button in the player role modal to choose from regular, good, or evil aligned characters - this button can be toggled with the control key from the search bar
+- Changed token glow to be based on alignment instead of character type
+- Disabled ability to select all in-app text (except for the game state JSON)
+- Fixed role modal not resetting when exited using escape key
+- Moved self-naming, voting twice, and vote watching functionality from settings tab to hosting tab to simplify the menu
+- Fixed voting twice to automatically disable all players' abilities to vote twice when the global option is disabled
+- Renamed "vote watching" to "secret vote" to make its purpose more clear
+- Added ability to cancel nomination before launching it by re-opening the player menu
+- Fixed bluffs sometimes assigning to the wrong token
+- Converted all app images to WEBP format
+- Removed unused edition character type icons
+- Changed behaviour of name and author of script to hide if a custom logo is being used
+- Added search bar to reminder modal
+- Fixed reminder tokens being slightly off-center
+- Fixed fabled with duplicate reminders showing multiple copies in the reminder modal
+- Removed Laissez un Faire from edition JSON, as it isn't an official script
+- Replaced popular custom scripts list with more relevant scripts (includes LuF), and added a mention to botcscripts.com
+- Removed dot-points from minion info and demon info descriptions
+- Added JSON-driven night order support following the official [JSON Schema](https://github.com/ThePandemoniumInstitute/botc-release/blob/main/script-schema.json), including curated night order for base-3 scripts (if this is used, fabled and off-script travellers that act at night will always act after dusk)
+- Fixed off-script travellers not appearing in night order modal
+- Added custom jinx support for homebrew characters, once again following the official [JSON Schema](https://github.com/ThePandemoniumInstitute/botc-release/blob/main/script-schema.json)
+- Updated Organ Grinder and Vizier ability texts
+- Corrected Widow and Lil' Monsta ability texts to match the official app and upcoming physical tokens
+- Removed Riot from night order, as it was not added in any official tools
+
+### Version 2.19.1
+- Added Wizard
+- Fixed character setup warning overlapping with character tokens on large scripts in fullscreen mode
+
+### Version 2.19.0
+- Added Xaan
+- Updated jinx list to include reordered list, new Leviathan/Riot jinxes, and removed Alchemist/Vizier jinx
+- Updated Alchemist, Riot, and Al-Hadikhia ability texts
+- Updated Cannibal & Lycanthrope reminder tokens
+- Change "traveler" to "traveller" internally, and added continuing support for old scripts that use "traveler"
+
+### Version 2.18.5
+- Always display pronouns when set
+
+### Version 2.18.4
+- Add Gnome
+- Update Boomdandy, Lycanthrope, Snitch, Nightwatchman, Damsel, King, Vizier, Plague Doctor, Farmer, and Ahsaahir abilities, as well as Kazali/Soldier and Kazali/Goon jinxes
+- Add new Cannibal/Poppy Grower jinx
+- Remove Organ Grinder/Lil' Monsta and Lycanthrope/Gambler jinxes
+- Fix blue gradient for Settings menu tab
+
+---
+
+### Version 2.18.3
+- Fix homebrew character reminders (again)
+- Fix homebrew character icons in night order and character sheet
+- Update the image clone scripts to use rimraf and copyfiles
+
+---
+
+### Version 2.18.2
+- Fix homebrew characters with multiple alignment-shifted images failing to display character icons on reminders
+- Update Acrobat and Organ Grinder
+
+---
+
+### Version 2.18.1
+- Fix players being able to vote while not connected to their seat
+- Hosting a new Session now clears all reserved seats
+- Added a ToolTip to the seat icon to clarify the reserved/connected state
+
+---
+
+### Version 2.18.0
+- Players that lose connection to their active session have their seats reserved in case they reconnect
+- Reserved seats cannot be claimed by another player and have their chair icon display as red
+- If a player reconnects they can claim their reserved seat using the "Claim seat" button as if it were an unclaimed seat
+- The Storyteller can manually empty a reserved seat with the "Empty seat" button as if it were a claimed seat
+- Players manually vacating a seat using the "Vacate seat" or "Leave Session" buttons do not reserve the seat they vacated
+
+---
+
+### Version 2.17.1
+- updated fabled json to include Bootlegger, Ferryman, and Gardener
+- fixed inconsistency with official app and physical game where characters with multiple of the same reminder would only show one leaf
+- fixed icon spacing in the night order modal
+- added dusk and dawn to night order sheet for Vizier and Leviathan night order positions to make sense
+- fixed minion & demon info positions in night order to reference the nightsheet.json
+- fixed scrolling in character menus for large scripts (this only works when the modals are maximised)
+
+---
+
+### Version 2.17.0
+- cleaned up character JSON to create consistent reminder tokens and ability texts
+- updated nightsheet.json as per latest updates
+- update the build to pull images from https://github.com/tomozbot/botc-icons
+- added Boffin role
+- removed full stop after night order reminders
+
+---
+
+### Version 2.16.4
+- fixed minor spelling mistakes in code documentation
+- fixed Banshee votes being shown as the singular form "2 vote" during a nomination if no other players voted
+
+---
+
+### Version 2.16.3
+- adjusted the Add Fabled and Choose & Assign windows to be more mobile friendly
+
+---
+
 ### Version 2.16.2
-- fixed custom script format to support new script tool JSON
-- updated packages to be compatible with Node >= 18 again
+- fixed issue regarding the grimoire being clipped on mobile devices ([#11](https://github.com/nicholas-eden/townsquare/issues/11))
+- fixed issue with demon head image in center being clipped on mobile devices
+- increased text sizes on mobile devices
+- adjusted windows on mobile to be more mobile friendly
 
 ---
 
 ### Version 2.16.1
-- Updated character night order to be consistent with script tool
+Updated character night order to be consistent with script tool
 
 ---
 
@@ -215,7 +462,7 @@
 ---
 
 ## Version 2.0.0
-- The project is now available under its own domain: [clocktower.online](https://clocktower.online)
+- The project is now available under its own domain: [clocktower.live](https://clocktower.live)
 - Added a feature that allows a live session Storyteller to automatically (and safely) distribute assigned
   characters to all players that have claimed a seat, eliminating the need to manually tell every player their role
 - Visible "night phase" that can be toggled by the Storyteller

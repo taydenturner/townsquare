@@ -17,7 +17,7 @@ cd server/
 NODE_ENV=development node index.js
 ```
 
-This will open the backend server on `localhost:8081` and you
+This will open the backend server on `localhost:8001` and you
 need to adjust your `/src/store/socket.js` file to connect to
 the localhost backend.
 
@@ -34,7 +34,7 @@ cd server/
 node index.js
 ```
 
-This will make the backend server available at your domain on port 8080.
+This will make the backend server available at your domain on port 8001.
 If you want to have it automatically recover on crash or server restart,
 you could use [pm2](https://pm2.keymetrics.io/) with the provided `ecosystem.config.js`
 

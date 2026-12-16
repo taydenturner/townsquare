@@ -12,9 +12,38 @@
     />
     <h3>
       Character Reference
+      <br />
       <font-awesome-icon icon="address-card" />
       {{ edition.name || "Custom Script" }}
     </h3>
+
+    <div
+      class="team bootlegger"
+      v-if="edition.bootlegger && edition.bootlegger.length"
+    >
+      <aside>
+        <h4>Rules</h4>
+      </aside>
+      <ul>
+        <li v-for="(rule, index) in edition.bootlegger" :key="index">
+          <span
+            class="icon"
+            :style="{
+              backgroundImage: `url(${getImage(
+                { id: 'bootlegger', team: 'loric', edition: 'loric' },
+                0,
+              )})`,
+            }"
+          ></span>
+          <div class="role">
+            <span class="ability">{{ rule }}</span>
+          </div>
+        </li>
+        <li></li>
+        <li></li>
+      </ul>
+    </div>
+
     <div
       v-for="(teamRoles, team) in rolesGrouped"
       :key="team"
@@ -29,13 +58,7 @@
             class="icon"
             v-if="role.id"
             :style="{
-              backgroundImage: `url(${
-                role.image && grimoire.isImageOptIn
-                  ? role.image
-                  : require('../../assets/icons/' +
-                      (role.imageAlt || role.id) +
-                      '.png')
-              })`
+              backgroundImage: `url(${getImage(role, 0)})`,
             }"
           ></span>
           <div class="role">
@@ -60,17 +83,13 @@
           <span
             class="icon"
             :style="{
-              backgroundImage: `url(${require('../../assets/icons/' +
-                jinx.first.id +
-                '.png')})`
+              backgroundImage: `url(${getImage(jinx.first, 0)})`,
             }"
           ></span>
           <span
             class="icon"
             :style="{
-              backgroundImage: `url(${require('../../assets/icons/' +
-                jinx.second.id +
-                '.png')})`
+              backgroundImage: `url(${getImage(jinx.second, 0)})`,
             }"
           ></span>
           <div class="role">
@@ -89,49 +108,52 @@
 
 <script>
 import Modal from "./Modal";
-import { mapMutations, mapState } from "vuex";
+import { mapGetters, mapMutations, mapState } from "vuex";
 
 export default {
   components: {
-    Modal
+    Modal,
   },
   computed: {
     /**
      * Return a list of jinxes in the form of role IDs and a reason
      * @returns {*[]} [{first, second, reason}]
      */
-    jinxed: function() {
+    jinxed: function () {
       const jinxed = [];
-      this.roles.forEach(role => {
-        if (this.jinxes.get(role.id)) {
-          this.jinxes.get(role.id).forEach((reason, second) => {
-            if (this.roles.get(second)) {
-              jinxed.push({
-                first: role,
-                second: this.roles.get(second),
-                reason
-              });
-            }
-          });
-        }
+      const pushAllJinxes = (role, jinxes) => {
+        jinxes.forEach((reason, second) => {
+          if (this.roles.get(second)) {
+            jinxed.push({
+              first: role,
+              second: this.roles.get(second),
+              reason,
+            });
+          }
+        });
+      };
+      this.roles.forEach((role) => {
+        if (this.jinxes.get(role.id))
+          pushAllJinxes(role, this.jinxes.get(role.id));
+        if (role.jinxes) pushAllJinxes(role, role.jinxes);
       });
       return jinxed;
     },
-    rolesGrouped: function() {
+    rolesGrouped: function () {
       const rolesGrouped = {};
-      this.roles.forEach(role => {
+      this.roles.forEach((role) => {
         if (!rolesGrouped[role.team]) {
           rolesGrouped[role.team] = [];
         }
         rolesGrouped[role.team].push(role);
       });
-      delete rolesGrouped["traveler"];
+      delete rolesGrouped["traveller"];
       return rolesGrouped;
     },
-    playersByRole: function() {
+    playersByRole: function () {
       const players = {};
       this.players.forEach(({ name, role }) => {
-        if (role && role.id && role.team !== "traveler") {
+        if (role && role.id && role.team !== "traveller") {
           if (!players[role.id]) {
             players[role.id] = [];
           }
@@ -140,12 +162,13 @@ export default {
       });
       return players;
     },
+    ...mapGetters(["getImage"]),
     ...mapState(["roles", "modals", "edition", "grimoire", "jinxes"]),
-    ...mapState("players", ["players"])
+    ...mapState("players", ["players"]),
   },
   methods: {
-    ...mapMutations(["toggleModal"])
-  }
+    ...mapMutations(["toggleModal"]),
+  },
 };
 </script>
 
@@ -167,6 +190,7 @@ h3 {
   svg {
     vertical-align: middle;
   }
+  line-height: 90%;
 }
 
 .townsfolk {
@@ -208,6 +232,12 @@ h3 {
   }
   aside {
     background: linear-gradient(-90deg, $fabled, transparent);
+  }
+}
+
+.bootlegger {
+  aside {
+    background: linear-gradient(-90deg, $loric, transparent);
   }
 }
 
@@ -265,7 +295,7 @@ ul {
     .icon {
       width: 8vh;
       background-size: cover;
-      background-position: 0 -5px;
+      background-position: 0 -10px;
       flex-shrink: 0;
       flex-grow: 0;
       &:after {
@@ -296,11 +326,17 @@ ul {
 
 /** break into 1 column below 1200px **/
 @media screen and (max-width: 1199.98px) {
+  .toggle {
+    width: 20px;
+    height: 15px;
+  }
   .modal {
     max-width: 60%;
   }
   ul {
     li {
+      width: 100%;
+      padding: 0px 5px 5px 0px;
       .icon {
         width: 6vh;
       }
@@ -315,6 +351,29 @@ ul {
       }
       .ability {
         font-size: 90%;
+        text-wrap: wrap;
+        line-height: 80%;
+      }
+    }
+  }
+}
+
+// if screen is less than 800px, make it 90%
+@media screen and (max-width: 800px) {
+  .modal {
+    max-width: 90%;
+  }
+  ul {
+    li {
+      aside h4 {
+        font-size: 16px;
+      }
+      .icon {
+        width: 9vh;
+      }
+      .role {
+        line-height: 125%;
+        font-size: 150%;
       }
     }
   }
